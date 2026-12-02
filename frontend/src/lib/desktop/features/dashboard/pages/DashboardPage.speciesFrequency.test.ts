@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import DashboardPage from './DashboardPage.svelte';
 import { appState } from '$lib/stores/appState.svelte';
 import type { DashboardLayout } from '$lib/stores/settings';
@@ -292,6 +292,30 @@ function makeRows(count: number): SpeciesRow[] {
   });
 }
 
+function speciesRow(name: string): HTMLElement {
+  const row = screen.getByText(name).closest('li');
+  if (!(row instanceof HTMLElement)) throw new Error(`missing species row ${name}`);
+  return row;
+}
+
+function lastSeenFor(name: string): string {
+  const time = speciesRow(name).querySelector('time');
+  if (!time) throw new Error(`missing last-seen time for ${name}`);
+  return time.getAttribute('datetime') ?? '';
+}
+
+function groupSection(group: 'veryFrequent' | 'ratherRare' | 'rare'): HTMLElement {
+  const section = document.getElementById(`species-frequency-${group}`)?.closest('section');
+  if (!(section instanceof HTMLElement)) throw new Error(`missing species group ${group}`);
+  return section;
+}
+
+function visibleNames(group: 'veryFrequent' | 'ratherRare' | 'rare'): string[] {
+  return within(groupSection(group))
+    .getAllByText(/^Rank \d+$/)
+    .map(element => element.textContent.trim());
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return {
     ok: status >= 200 && status < 300,
@@ -389,18 +413,141 @@ describe('DashboardPage species-frequency SSE integration', () => {
     expect(screen.getByText('Rank 38')).toBeInTheDocument();
   });
 
-  it('does not live-update species outside the card membership', async () => {
+  it('does not refetch the snapshot for a known species and only updates last seen', async () => {
+    let summaryCalls = 0;
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/v2/analytics/species/summary')) {
+        summaryCalls += 1;
+        return Promise.resolve(jsonResponse(rows));
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+
     await renderDashboard();
+
+    // Rank 38 belongs to the rare group but is not among the twelve newest
+    // snapshot sightings, so it is not rendered before the live event.
+    expect(screen.queryByText('Rank 38')).not.toBeInTheDocument();
 
     const source = h.sseInstances[0];
     expect(source).toBeDefined();
     source.emitDetection({
-      scientificName: 'Unknown bird',
+      scientificName: 'Species 038',
       timestamp: new Date().toISOString(),
     });
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(screen.queryByText('Unknown bird')).not.toBeInTheDocument();
-    expect(screen.getByText('Rank 1')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Rank 38')).toBeInTheDocument());
+    expect(summaryCalls).toBe(1);
+  });
+
+  it('increments the count, updates last seen and reorders within the current group', async () => {
+    await renderDashboard();
+
+    expect(lastSeenFor('Rank 20')).toBe('2026-01-01T20:00:00.000Z');
+    expect(visibleNames('ratherRare')[0]).toBe('Rank 24');
+
+    const source = h.sseInstances[0];
+    expect(source).toBeDefined();
+    const firstTimestamp = '2026-12-01T12:00:00.000Z';
+    source.emitDetection({
+      id: 7001,
+      commonName: 'Rank 20',
+      scientificName: 'Species 020',
+      timestamp: firstTimestamp,
+    });
+
+    await waitFor(() => expect(lastSeenFor('Rank 20')).toBe(firstTimestamp));
+    expect(speciesRow('Rank 20').querySelector('time')?.getAttribute('datetime')).toBe(
+      firstTimestamp
+    );
+    await waitFor(() => expect(visibleNames('ratherRare')[0]).toBe('Rank 20'));
+
+    const laterTimestamp = '2026-12-01T13:00:00.000Z';
+    source.emitDetection({
+      id: 7002,
+      commonName: 'Rank 18',
+      scientificName: 'Species 018',
+      timestamp: laterTimestamp,
+    });
+
+    await waitFor(() =>
+      expect(visibleNames('ratherRare').slice(0, 2)).toEqual(['Rank 18', 'Rank 20'])
+    );
+    expect(lastSeenFor('Rank 18')).toBe(laterTimestamp);
+  });
+
+  it('keeps the snapshot group until the next refresh when the live count grows', async () => {
+    await renderDashboard();
+
+    expect(lastSeenFor('Rank 13')).toBe('2026-01-01T13:00:00.000Z');
+    const source = h.sseInstances[0];
+    expect(source).toBeDefined();
+    const baseMs = Date.parse('2026-12-01T12:00:00Z');
+
+    for (let index = 0; index < 30; index++) {
+      source.emitDetection({
+        id: 7100 + index,
+        commonName: 'Rank 13',
+        scientificName: 'Species 013',
+        timestamp: new Date(baseMs + index * 1000).toISOString(),
+      });
+    }
+
+    await waitFor(() =>
+      expect(lastSeenFor('Rank 13')).toBe(new Date(baseMs + 29_000).toISOString())
+    );
+    expect(visibleNames('ratherRare')[0]).toBe('Rank 13');
+    expect(within(groupSection('ratherRare')).getByText('Rank 13')).toBeInTheDocument();
+    expect(within(groupSection('veryFrequent')).queryByText('Rank 13')).not.toBeInTheDocument();
+  });
+
+  it('counts a redelivered detection only once', async () => {
+    await renderDashboard();
+
+    const source = h.sseInstances[0];
+    expect(source).toBeDefined();
+    const detection = {
+      id: 7201,
+      commonName: 'Rank 20',
+      scientificName: 'Species 020',
+      timestamp: '2026-12-01T12:00:00.000Z',
+    };
+
+    source.emitDetection(detection);
+    await waitFor(() => expect(lastSeenFor('Rank 20')).toBe('2026-12-01T12:00:00.000Z'));
+
+    source.emitDetection(detection);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(lastSeenFor('Rank 20')).toBe('2026-12-01T12:00:00.000Z');
+  });
+
+  it('reloads the snapshot immediately for a species outside the membership', async () => {
+    const initialRows = makeRows(50);
+    let summaryCalls = 0;
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/v2/analytics/species/summary')) {
+        summaryCalls += 1;
+        return Promise.resolve(
+          jsonResponse(summaryCalls === 1 ? initialRows : [...initialRows, makeRows(51)[50]])
+        );
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+
+    await renderDashboard();
+    expect(summaryCalls).toBe(1);
+    expect(screen.queryByText('Rank 51')).not.toBeInTheDocument();
+
+    const source = h.sseInstances[0];
+    expect(source).toBeDefined();
+    source.emitDetection({
+      scientificName: 'Species 051',
+      timestamp: new Date().toISOString(),
+    });
+
+    await waitFor(() => expect(summaryCalls).toBe(2));
+    await waitFor(() => expect(screen.getByText('Rank 51')).toBeInTheDocument());
   });
 });

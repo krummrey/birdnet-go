@@ -909,10 +909,11 @@
       "speciesFrequency": "Lajien esiintyvyys"
     },
     "speciesFrequency": {
-      "title": "Lajien esiintyvyys",
+      "title": "Äskiltä havaittuja lintuja",
+      "subtitle": "Järjestetty havaintojen määrä viimeksi 30 päivää",
       "groups": {
-        "veryFrequent": "Erittäin yleiset",
-        "ratherRare": "Melko harvinaiset",
+        "veryFrequent": "Yleinen",
+        "ratherRare": "Säännöllinen",
         "rare": "Harvinaiset"
       },
       "loading": "Ladataan lajien esiintyvyyttä...",

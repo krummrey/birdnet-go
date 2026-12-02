@@ -46,6 +46,7 @@ function renderCard(
   overrides: Partial<{
     serverTodayDate: string;
     liveLastSeen: ReadonlyMap<string, number>;
+    refreshToken: number;
     showThumbnails: boolean;
   }> = {}
 ) {
@@ -54,6 +55,7 @@ function renderCard(
     props: {
       serverTodayDate: TODAY,
       liveLastSeen: new Map(),
+      refreshToken: 0,
       showThumbnails: false,
       onSnapshotMembershipChange,
       ...overrides,
@@ -107,6 +109,178 @@ describe('SpeciesFrequencyCard', () => {
     expect(screen.getByText('Rank 37')).toBeInTheDocument();
     expect(screen.getByText('Rank 50')).toBeInTheDocument();
     expect(screen.getByText('Rank 100')).toBeInTheDocument();
+  });
+
+  it('renders each member card on the shared grey surface with a stacked elevation', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(30)));
+    const { container } = renderCard();
+
+    await screen.findByText('Rank 1');
+
+    // Same horizontal padding as the card header and the other dashboard cards.
+    const grid = container.querySelector('.grid-cols-3');
+    expect(grid?.parentElement?.className).toContain('px-6');
+    expect(grid?.parentElement?.className).not.toContain('px-4');
+
+    // Same card definition as the "currently hearing" chips: a grey surface
+    // with a transparent border, not the page background.
+    const columns = Array.from(container.querySelectorAll('section'));
+    expect(columns).toHaveLength(3);
+    for (const column of columns) {
+      const cards = Array.from(column.querySelectorAll('li'));
+      expect(cards.length).toBeGreaterThan(0);
+      for (const card of cards) {
+        expect(card.className).toContain('relative');
+        expect(card.className).toContain('bg-[var(--color-base-200)]');
+        // No card carries a border, neither at rest nor when highlighted.
+        expect(card.className).not.toContain('border');
+      }
+      // The topmost card carries the highest z-index, so a card moving up
+      // passes in front of the rows it crosses without clipping them.
+      expect(cards.map(card => Number(card.style.zIndex))).toEqual(
+        cards.map((_, index) => cards.length - index)
+      );
+    }
+  });
+
+  it('tints a live-detected species by age and returns to the resting surface after 120 s', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(30)));
+    const { rerender } = renderCard();
+
+    await screen.findByText('Rank 1');
+
+    const rank1Card = screen.getByText('Rank 1').closest('li');
+    expect(rank1Card?.className).toContain('bg-[var(--color-base-200)]');
+    expect(rank1Card?.hasAttribute('data-live-tier')).toBe(false);
+
+    // A fresh detection starts at the darkest tier with white text, no border
+    // and no coloured shadow.
+    const live = new Map([['Species 001', Date.now() - 1_000]]);
+    await rerender({
+      serverTodayDate: TODAY,
+      liveLastSeen: live,
+      showThumbnails: false,
+      onSnapshotMembershipChange: vi.fn(),
+    });
+
+    const freshCard = screen.getByText('Rank 1').closest('li');
+    expect(freshCard?.getAttribute('data-live-tier')).toBe('0');
+    expect(freshCard?.className).toContain('species-live-tier-0');
+    expect(freshCard?.className).toContain('species-live-text-light');
+    expect(freshCard?.className).not.toContain('border');
+    expect(freshCard?.style.boxShadow).toBe('');
+
+    // A 75 s old detection sits in the light tier and switches to dark text.
+    const aged = new Map([['Species 001', Date.now() - 75_000]]);
+    await rerender({
+      serverTodayDate: TODAY,
+      liveLastSeen: aged,
+      showThumbnails: false,
+      onSnapshotMembershipChange: vi.fn(),
+    });
+    const agedCard = screen.getByText('Rank 1').closest('li');
+    expect(agedCard?.getAttribute('data-live-tier')).toBe('3');
+    expect(agedCard?.className).toContain('species-live-tier-3');
+    expect(agedCard?.className).toContain('species-live-text-dark');
+
+    // Once the 120 s staircase has elapsed the card fades back to the resting
+    // surface.
+    const stale = new Map([['Species 001', Date.now() - 130_000]]);
+    await rerender({
+      serverTodayDate: TODAY,
+      liveLastSeen: stale,
+      showThumbnails: false,
+      onSnapshotMembershipChange: vi.fn(),
+    });
+    const fadedCard = screen.getByText('Rank 1').closest('li');
+    expect(fadedCard?.hasAttribute('data-live-tier')).toBe(false);
+    expect(fadedCard?.className).toContain('bg-[var(--color-base-200)]');
+
+    // A re-detection restarts the staircase from the freshest tier.
+    const again = new Map([['Species 001', Date.now() - 1_000]]);
+    await rerender({
+      serverTodayDate: TODAY,
+      liveLastSeen: again,
+      showThumbnails: false,
+      onSnapshotMembershipChange: vi.fn(),
+    });
+    expect(screen.getByText('Rank 1').closest('li')?.getAttribute('data-live-tier')).toBe('0');
+  });
+
+  describe('live tint time boundaries', () => {
+    const NOW = 1_800_000_000_000;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+    });
+
+    async function renderAtAge(ageMs: number): Promise<HTMLElement | null> {
+      fetchMock.mockResolvedValue(response(makeRows(30)));
+      renderCard({ liveLastSeen: new Map([['Species 001', NOW - ageMs]]) });
+      await vi.advanceTimersByTimeAsync(0);
+      return screen.getByText('Rank 1').closest('li');
+    }
+
+    it.each([
+      [0, '0', 'species-live-text-light'],
+      [9_999, '0', 'species-live-text-light'],
+      [10_000, '1', 'species-live-text-light'],
+      [29_999, '1', 'species-live-text-light'],
+      [30_000, '2', 'species-live-text-light'],
+      [59_999, '2', 'species-live-text-light'],
+      [60_000, '3', 'species-live-text-dark'],
+      [89_999, '3', 'species-live-text-dark'],
+      [90_000, '4', 'species-live-text-dark'],
+      [119_999, '4', 'species-live-text-dark'],
+    ])('maps an age of %i ms to tier %s', async (ageMs, tier, textClass) => {
+      const card = await renderAtAge(ageMs);
+
+      expect(card?.getAttribute('data-live-tier')).toBe(tier);
+      expect(card?.className).toContain(`species-live-tier-${tier}`);
+      expect(card?.className).toContain(textClass);
+    });
+
+    it.each([120_000, 600_000])(
+      'returns a %i ms old detection to the resting surface',
+      async ageMs => {
+        const card = await renderAtAge(ageMs);
+
+        expect(card?.hasAttribute('data-live-tier')).toBe(false);
+        expect(card?.className).toContain('bg-[var(--color-base-200)]');
+        expect(card?.className).not.toContain('species-live-tier-');
+        expect(card?.className).not.toContain('species-live-text-');
+      }
+    );
+
+    it('advances the tier with the shared one-second time tick', async () => {
+      const card = await renderAtAge(9_500);
+      expect(card?.getAttribute('data-live-tier')).toBe('0');
+
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      const advanced = screen.getByText('Rank 1').closest('li');
+      expect(advanced?.getAttribute('data-live-tier')).toBe('1');
+      expect(advanced?.className).toContain('species-live-text-light');
+    });
+  });
+
+  it('renders the species name and the relative time without the sighting count', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(30)));
+    const { container } = renderCard();
+
+    await screen.findByText('Rank 1');
+
+    // The 30-day sighting count is no longer part of the card.
+    expect(container.querySelector('span.tabular-nums')).toBeNull();
+
+    const name = screen.getByText('Rank 1');
+    const time = name.closest('li')?.querySelector('time');
+    expect(time).not.toBeNull();
+    // The name sits left and the relative time right, with the larger name font.
+    expect(name.className).toContain('text-base');
+    expect(name.className).toContain('truncate');
+    expect(time?.className).toContain('shrink-0');
   });
 
   it('reports the complete membership, not only the visible entries', async () => {
@@ -283,6 +457,107 @@ describe('SpeciesFrequencyCard', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain('end_date=2026-12-02');
+  });
+
+  it('reloads immediately when the refresh token changes', async () => {
+    fetchMock.mockResolvedValueOnce(response(makeRows(30)));
+    const { rerender, onSnapshotMembershipChange } = renderCard();
+
+    await screen.findByText('Rank 1');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(response(makeRows(31)));
+    await rerender({
+      serverTodayDate: TODAY,
+      liveLastSeen: new Map(),
+      refreshToken: 1,
+      showThumbnails: false,
+      onSnapshotMembershipChange,
+    });
+
+    await screen.findByText('Rank 31');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads when the token changes immediately after mount', async () => {
+    const initial = deferred<Response>();
+    let initialSignal: AbortSignal | null | undefined;
+    fetchMock.mockImplementationOnce((_input: RequestInfo | URL, init?: RequestInit) => {
+      initialSignal = init?.signal;
+      return initial.promise;
+    });
+    const { rerender, onSnapshotMembershipChange } = renderCard();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const live = deferred<Response>();
+    fetchMock.mockReturnValueOnce(live.promise);
+    await rerender({
+      serverTodayDate: TODAY,
+      liveLastSeen: new Map(),
+      refreshToken: 1,
+      showThumbnails: false,
+      onSnapshotMembershipChange,
+    });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(initialSignal?.aborted).toBe(true);
+
+    live.resolve(response(makeRows(30)));
+    await screen.findByText('Rank 1');
+
+    initial.resolve(response([]));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByText('dashboard.speciesFrequency.empty.title')).not.toBeInTheDocument();
+  });
+
+  it('coalesces live refresh tokens and runs one trailing reload', async () => {
+    const initial = deferred<Response>();
+    const live = deferred<Response>();
+    const trailing = deferred<Response>();
+    let liveSignal: AbortSignal | null | undefined;
+
+    fetchMock
+      .mockReturnValueOnce(initial.promise)
+      .mockImplementationOnce((_input: RequestInfo | URL, init?: RequestInit) => {
+        liveSignal = init?.signal;
+        return live.promise;
+      })
+      .mockReturnValueOnce(trailing.promise);
+
+    const { rerender, onSnapshotMembershipChange } = renderCard();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const props = {
+      serverTodayDate: TODAY,
+      liveLastSeen: new Map<string, number>(),
+      showThumbnails: false,
+      onSnapshotMembershipChange,
+    };
+
+    await rerender({ ...props, refreshToken: 1 });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(liveSignal?.aborted).toBe(false);
+
+    // Two more new species arrive while the live request is running: they must
+    // not abort it, only schedule the trailing reload.
+    await rerender({ ...props, refreshToken: 2 });
+    await rerender({ ...props, refreshToken: 3 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(liveSignal?.aborted).toBe(false);
+
+    live.resolve(response(makeRows(30)));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    trailing.resolve(response(makeRows(31)));
+    await screen.findByText('Rank 31');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    initial.resolve(response([]));
+    await Promise.resolve();
+    await Promise.resolve();
   });
 
   it('aborts the running fetch on unmount and ignores a late result', async () => {

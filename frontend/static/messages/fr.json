@@ -909,10 +909,11 @@
       "speciesFrequency": "Fréquence des espèces"
     },
     "speciesFrequency": {
-      "title": "Fréquence des espèces",
+      "title": "Oiseaux détectés récemment",
+      "subtitle": "Trié selon la fréquence de détection des 30 derniers jours",
       "groups": {
-        "veryFrequent": "Très fréquentes",
-        "ratherRare": "Plutôt rares",
+        "veryFrequent": "Fréquent",
+        "ratherRare": "Occasionnel",
         "rare": "Rares"
       },
       "loading": "Chargement de la fréquence des espèces...",

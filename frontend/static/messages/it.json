@@ -909,10 +909,11 @@
       "speciesFrequency": "Frequenza delle specie"
     },
     "speciesFrequency": {
-      "title": "Frequenza delle specie",
+      "title": "Uccelli rilevati di recente",
+      "subtitle": "Ordinati per frequenza di osservazione degli ultimi 30 giorni",
       "groups": {
-        "veryFrequent": "Molto frequenti",
-        "ratherRare": "Piuttosto rare",
+        "veryFrequent": "Frequenti",
+        "ratherRare": "Occasionali",
         "rare": "Non comuni"
       },
       "loading": "Caricamento della frequenza delle specie...",

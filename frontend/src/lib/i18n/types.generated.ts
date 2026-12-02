@@ -721,6 +721,7 @@ export type TranslationKey =
   | 'dashboard.elements.videoEmbed'
   | 'dashboard.elements.speciesFrequency'
   | 'dashboard.speciesFrequency.title'
+  | 'dashboard.speciesFrequency.subtitle'
   | 'dashboard.speciesFrequency.groups.veryFrequent'
   | 'dashboard.speciesFrequency.groups.ratherRare'
   | 'dashboard.speciesFrequency.groups.rare'
