@@ -5,6 +5,7 @@ export const FULL_WIDTH_ONLY: ReadonlySet<string> = new Set([
   'daily-summary',
   'new-species-highlights',
   'live-spectrogram',
+  'species-frequency',
 ]);
 
 /** Element types that support half width (show width toggle in edit mode). */

@@ -889,7 +889,35 @@
       "currentlyHearing": "Juuri nyt kuuluu",
       "detectionsGrid": "Viimeisimmät havainnot",
       "liveSpectrogram": "Reaaliaikainen spektrogrammi",
-      "videoEmbed": "Videoupotus"
+      "videoEmbed": "Videoupotus",
+      "speciesFrequency": "Lajien esiintyvyys"
+    },
+    "speciesFrequency": {
+      "title": "Lajien esiintyvyys",
+      "groups": {
+        "veryFrequent": "Erittäin yleiset",
+        "ratherRare": "Melko harvinaiset",
+        "rare": "Harvinaiset"
+      },
+      "loading": "Ladataan lajien esiintyvyyttä...",
+      "empty": {
+        "title": "Ei lajeja viimeisten 30 päivän aikana",
+        "description": "Tällä jaksolla ei havaittu havaintoja."
+      },
+      "error": {
+        "title": "Lajien esiintyvyyden lataus epäonnistui",
+        "message": "Lajiyhteenvetoa ei voitu ladata. Yritä uudelleen."
+      },
+      "relative": {
+        "justNow": "juuri nyt",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} t",
+        "hoursAndMinutes": "{hours} t {minutes} min.",
+        "daysOnly": "{days} pv",
+        "daysAndHours": "{days} pv {hours} t"
+      },
+      "timeUnknown": "Aika tuntematon"
     }
   },
   "detections": {

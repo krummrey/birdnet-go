@@ -47,6 +47,15 @@ describe('DashboardEditMode unsaved-changes guard', () => {
     expect(unsavedChanges.blocks(TO, FROM)).toBe(true);
   });
 
+  it('adds the species-frequency element to the add menu', async () => {
+    renderEditing();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'dashboard.editMode.addElement' }));
+    expect(
+      screen.getByRole('button', { name: 'dashboard.elements.speciesFrequency' })
+    ).toBeInTheDocument();
+  });
+
   it('does not block outside edit mode', () => {
     render(DashboardEditMode, {
       props: {

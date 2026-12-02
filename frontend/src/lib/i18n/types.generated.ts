@@ -707,6 +707,24 @@ export type TranslationKey =
   | 'dashboard.elements.detectionsGrid'
   | 'dashboard.elements.liveSpectrogram'
   | 'dashboard.elements.videoEmbed'
+  | 'dashboard.elements.speciesFrequency'
+  | 'dashboard.speciesFrequency.title'
+  | 'dashboard.speciesFrequency.groups.veryFrequent'
+  | 'dashboard.speciesFrequency.groups.ratherRare'
+  | 'dashboard.speciesFrequency.groups.rare'
+  | 'dashboard.speciesFrequency.loading'
+  | 'dashboard.speciesFrequency.empty.title'
+  | 'dashboard.speciesFrequency.empty.description'
+  | 'dashboard.speciesFrequency.error.title'
+  | 'dashboard.speciesFrequency.error.message'
+  | 'dashboard.speciesFrequency.relative.justNow'
+  | 'dashboard.speciesFrequency.relative.seconds' // params: value
+  | 'dashboard.speciesFrequency.relative.minutes' // params: value
+  | 'dashboard.speciesFrequency.relative.hoursOnly' // params: hours
+  | 'dashboard.speciesFrequency.relative.hoursAndMinutes' // params: hours, minutes
+  | 'dashboard.speciesFrequency.relative.daysOnly' // params: days
+  | 'dashboard.speciesFrequency.relative.daysAndHours' // params: days, hours
+  | 'dashboard.speciesFrequency.timeUnknown'
   | 'detections.title'
   | 'detections.titles.hourly' // params: hour, date
   | 'detections.titles.hourlyRange' // params: startHour, endHour, date
@@ -4920,6 +4938,18 @@ export type TranslationParams = {
   'dashboard.acousticModels.failingTitle': { count: string | number };
   'dashboard.acousticModels.failingMessage': { count: string | number; models: string | number };
   'dashboard.editMode.configureTitle': { element: string | number };
+  'dashboard.speciesFrequency.relative.seconds': { value: string | number };
+  'dashboard.speciesFrequency.relative.minutes': { value: string | number };
+  'dashboard.speciesFrequency.relative.hoursOnly': { hours: string | number };
+  'dashboard.speciesFrequency.relative.hoursAndMinutes': {
+    hours: string | number;
+    minutes: string | number;
+  };
+  'dashboard.speciesFrequency.relative.daysOnly': { days: string | number };
+  'dashboard.speciesFrequency.relative.daysAndHours': {
+    days: string | number;
+    hours: string | number;
+  };
   'detections.titles.hourly': { hour: string | number; date: string | number };
   'detections.titles.hourlyRange': {
     startHour: string | number;

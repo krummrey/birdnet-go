@@ -7,6 +7,7 @@ const elementLabelKeys = new Map<string, string>([
   ['currently-hearing', 'dashboard.elements.currentlyHearing'],
   ['detections-grid', 'dashboard.elements.detectionsGrid'],
   ['live-spectrogram', 'dashboard.elements.liveSpectrogram'],
+  ['species-frequency', 'dashboard.elements.speciesFrequency'],
   ['video-embed', 'dashboard.elements.videoEmbed'],
 ]);
 
