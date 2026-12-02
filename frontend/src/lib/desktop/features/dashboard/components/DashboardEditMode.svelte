@@ -59,6 +59,7 @@
     'new-species-highlights',
     'currently-hearing',
     'live-spectrogram',
+    'species-frequency',
     'detections-grid',
     'video-embed',
   ];

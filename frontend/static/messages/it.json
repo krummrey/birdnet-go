@@ -905,7 +905,35 @@
       "currentlyHearing": "In ascolto ora",
       "detectionsGrid": "Rilevamenti recenti",
       "liveSpectrogram": "Spettrogramma in tempo reale",
-      "videoEmbed": "Video incorporato"
+      "videoEmbed": "Video incorporato",
+      "speciesFrequency": "Frequenza delle specie"
+    },
+    "speciesFrequency": {
+      "title": "Frequenza delle specie",
+      "groups": {
+        "veryFrequent": "Molto frequenti",
+        "ratherRare": "Piuttosto rare",
+        "rare": "Non comuni"
+      },
+      "loading": "Caricamento della frequenza delle specie...",
+      "empty": {
+        "title": "Nessuna specie negli ultimi 30 giorni",
+        "description": "Nessun rilevamento è stato registrato in questo periodo."
+      },
+      "error": {
+        "title": "Impossibile caricare la frequenza delle specie",
+        "message": "Impossibile caricare il riepilogo delle specie. Riprova."
+      },
+      "relative": {
+        "justNow": "proprio ora",
+        "seconds": "{value} sec.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} h.",
+        "hoursAndMinutes": "{hours} h. {minutes} min.",
+        "daysOnly": "{days} g",
+        "daysAndHours": "{days} g {hours} h."
+      },
+      "timeUnknown": "Ora sconosciuta"
     }
   },
   "detections": {

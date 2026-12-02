@@ -905,7 +905,35 @@
       "currentlyHearing": "Hører nå",
       "detectionsGrid": "Siste registreringer",
       "liveSpectrogram": "Direkte spektrogram",
-      "videoEmbed": "Videoinnbygging"
+      "videoEmbed": "Videoinnbygging",
+      "speciesFrequency": "Artsfrekvens"
+    },
+    "speciesFrequency": {
+      "title": "Artsfrekvens",
+      "groups": {
+        "veryFrequent": "Svært vanlige",
+        "ratherRare": "Ganske sjeldne",
+        "rare": "Sjeldne"
+      },
+      "loading": "Laster artsfrekvens...",
+      "empty": {
+        "title": "Ingen arter de siste 30 dagene",
+        "description": "Ingen registreringer ble gjort i denne perioden."
+      },
+      "error": {
+        "title": "Kunne ikke laste artsfrekvens",
+        "message": "Artsoversikten kunne ikke lastes. Prøv igjen."
+      },
+      "relative": {
+        "justNow": "akkurat nå",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} t",
+        "hoursAndMinutes": "{hours} t {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} t"
+      },
+      "timeUnknown": "Tid ukjent"
     }
   },
   "detections": {

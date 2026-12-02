@@ -905,7 +905,35 @@
       "currentlyHearing": "Momenteel gehoord",
       "detectionsGrid": "Recente detecties",
       "liveSpectrogram": "Live spectrogram",
-      "videoEmbed": "Video-inbedding"
+      "videoEmbed": "Video-inbedding",
+      "speciesFrequency": "Soortfrequentie"
+    },
+    "speciesFrequency": {
+      "title": "Soortfrequentie",
+      "groups": {
+        "veryFrequent": "Zeer frequent",
+        "ratherRare": "Vrij zeldzaam",
+        "rare": "Zeldzaam"
+      },
+      "loading": "Soortfrequentie laden...",
+      "empty": {
+        "title": "Geen soorten in de afgelopen 30 dagen",
+        "description": "In deze periode zijn geen detecties geregistreerd."
+      },
+      "error": {
+        "title": "Soortfrequentie kon niet worden geladen",
+        "message": "Het soortoverzicht kon niet worden geladen. Probeer het opnieuw."
+      },
+      "relative": {
+        "justNow": "zojuist",
+        "seconds": "{value} sec.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} u",
+        "hoursAndMinutes": "{hours} u {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} u"
+      },
+      "timeUnknown": "Tijd onbekend"
     }
   },
   "detections": {

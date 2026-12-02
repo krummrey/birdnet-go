@@ -16,6 +16,7 @@ function element(
 
 const TYPE_DAILY_SUMMARY: DashboardElement['type'] = 'daily-summary';
 const TYPE_LIVE_SPECTROGRAM: DashboardElement['type'] = 'live-spectrogram';
+const TYPE_SPECIES_FREQUENCY: DashboardElement['type'] = 'species-frequency';
 const TYPE_CURRENTLY_HEARING: DashboardElement['type'] = 'currently-hearing';
 const TYPE_DETECTIONS_GRID: DashboardElement['type'] = 'detections-grid';
 const WIDTH_HALF: DashboardElement['width'] = 'half';
@@ -27,6 +28,9 @@ describe('dashboard element widths', () => {
   it('keeps full-width-only elements full width even when half is configured', () => {
     expect(getEffectiveWidth(element(TYPE_DAILY_SUMMARY, WIDTH_HALF))).toBe(EFFECTIVE_WIDTH_FULL);
     expect(getEffectiveWidth(element(TYPE_LIVE_SPECTROGRAM, WIDTH_HALF))).toBe(
+      EFFECTIVE_WIDTH_FULL
+    );
+    expect(getEffectiveWidth(element(TYPE_SPECIES_FREQUENCY, WIDTH_HALF))).toBe(
       EFFECTIVE_WIDTH_FULL
     );
   });

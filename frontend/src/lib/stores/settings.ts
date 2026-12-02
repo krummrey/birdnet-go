@@ -727,6 +727,7 @@ export type DashboardElementType =
   | 'currently-hearing'
   | 'detections-grid'
   | 'live-spectrogram'
+  | 'species-frequency'
   | 'video-embed';
 
 // A single configurable element on the dashboard

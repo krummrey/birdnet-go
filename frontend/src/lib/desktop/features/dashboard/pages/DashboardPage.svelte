@@ -43,6 +43,7 @@ Performance Optimizations:
   import CurrentlyHearingCard from '$lib/desktop/features/dashboard/components/CurrentlyHearingCard.svelte';
   import DailySummaryCard from '$lib/desktop/features/dashboard/components/DailySummaryCard.svelte';
   import NewSpeciesHighlightsCard from '$lib/desktop/features/dashboard/components/NewSpeciesHighlightsCard.svelte';
+  import SpeciesFrequencyCard from '$lib/desktop/features/dashboard/components/SpeciesFrequencyCard.svelte';
   import DetectionCardGrid from '$lib/desktop/features/dashboard/components/DetectionCardGrid.svelte';
   import { t } from '$lib/i18n';
   import type { DailySpeciesSummary, Detection } from '$lib/types/detection.types';
@@ -84,6 +85,11 @@ Performance Optimizations:
   import MiniSpectrogram from '$lib/desktop/features/dashboard/components/MiniSpectrogram.svelte';
   import DashboardEditMode from '$lib/desktop/features/dashboard/components/DashboardEditMode.svelte';
   import DailySummaryConfigForm from '$lib/desktop/features/dashboard/components/DailySummaryConfigForm.svelte';
+  import {
+    applyLiveSpeciesDetection,
+    applyMembershipChange,
+    casefoldName,
+  } from '$lib/desktop/features/dashboard/utils/speciesFrequency';
   import {
     Image,
     Map as MapIcon,
@@ -173,6 +179,16 @@ Performance Optimizations:
   // the server's "today" may be the browser's "tomorrow". Without this, the date picker
   // blocks navigation to the server's current date (#3005).
   let serverTimezone = $state('');
+
+  // Species-frequency live state: the component owns the snapshot and reports
+  // its complete membership; DashboardPage owns the unique casefold index and
+  // the live last-seen overrides used by the immediate SSE pipeline.
+  let membership = $state<ReadonlySet<string>>(new Set());
+  let membershipCasefoldIndex = $state<ReadonlyMap<string, string>>(new Map());
+  let liveLastSeen = $state<ReadonlyMap<string, number>>(new Map());
+  // Signature of the last logged ambiguous casefold set, so the warning is not
+  // repeated for the same membership on every snapshot.
+  let lastAmbiguousCasefoldWarning = '';
 
   // Guest detection: security is on but user has no access (not authenticated).
   // Guests view the owner's published dashboard read-only and can never enter
@@ -636,6 +652,50 @@ Performance Optimizations:
     processDetectionUpdate(detection);
   }
 
+  // Warn once per distinct ambiguous casefold set. Ambiguous names are omitted
+  // from the lookup index, so live events that rely on the case-insensitive
+  // fallback are ignored; exact-name matches still update. Logging here, on a
+  // membership replacement, keeps the warning off the per-event SSE path.
+  function warnAboutAmbiguousCasefold(nextMembership: ReadonlySet<string>): void {
+    const groups = new Map<string, string[]>();
+    for (const key of [...nextMembership].sort()) {
+      const folded = casefoldName(key);
+      const group = groups.get(folded);
+      if (group) {
+        group.push(key);
+      } else {
+        groups.set(folded, [key]);
+      }
+    }
+
+    const ambiguous = Array.from(groups.entries()).filter(([, keys]) => keys.length > 1);
+    const signature = JSON.stringify(ambiguous);
+    if (signature === lastAmbiguousCasefoldWarning) return;
+    lastAmbiguousCasefoldWarning = signature;
+
+    for (const [folded, keys] of ambiguous) {
+      logger.warn(
+        'Ambiguous casefold key in species-frequency membership; case-insensitive live lookups are ignored',
+        {
+          casefold: folded,
+          species: keys,
+        }
+      );
+    }
+  }
+
+  // Store the complete species-frequency membership reported by the card after
+  // every successful snapshot. The live override map is pruned only for species
+  // that are no longer members; an older override is harmless because the card
+  // displays the maximum of the snapshot and live values.
+  function handleSnapshotMembershipChange(nextMembership: ReadonlySet<string>): void {
+    warnAboutAmbiguousCasefold(nextMembership);
+    const next = applyMembershipChange(nextMembership, liveLastSeen);
+    membership = next.membership;
+    membershipCasefoldIndex = next.casefoldIndex;
+    liveLastSeen = next.liveLastSeen;
+  }
+
   // Connect to SSE stream for real-time updates using ReconnectingEventSource
   function connectToDetectionStream() {
     logger.debug('Connecting to SSE stream at /api/v2/detections/stream');
@@ -751,6 +811,17 @@ Performance Optimizations:
 
   // Helper function to process SSE detection data
   function handleSSEDetection(detectionData: unknown) {
+    // Immediate live last-seen for the species-frequency element, before the
+    // strict guard: the guard requires speciesCode, which the SSE payload can
+    // omit. Only scientificName and timestamp are read here.
+    const nextLive = applyLiveSpeciesDetection(
+      detectionData,
+      membership,
+      membershipCasefoldIndex,
+      liveLastSeen
+    );
+    if (nextLive !== liveLastSeen) liveLastSeen = nextLive;
+
     if (!isSSEDetectionData(detectionData)) {
       const keys =
         typeof detectionData === 'object' && detectionData !== null
@@ -1577,6 +1648,13 @@ Performance Optimizations:
           {selectedDate}
           {showThumbnails}
           isToday={isViewingToday}
+        />
+      {:else if element.type === 'species-frequency'}
+        <SpeciesFrequencyCard
+          {serverTodayDate}
+          {liveLastSeen}
+          {showThumbnails}
+          onSnapshotMembershipChange={handleSnapshotMembershipChange}
         />
       {:else if element.type === 'currently-hearing'}
         <CurrentlyHearingCard detections={isViewingToday ? pendingDetections : []} />

@@ -905,7 +905,35 @@
       "currentlyHearing": "Escuchando actualmente",
       "detectionsGrid": "Detecciones recientes",
       "liveSpectrogram": "Espectrograma en vivo",
-      "videoEmbed": "Video incrustado"
+      "videoEmbed": "Video incrustado",
+      "speciesFrequency": "Frecuencia de especies"
+    },
+    "speciesFrequency": {
+      "title": "Frecuencia de especies",
+      "groups": {
+        "veryFrequent": "Muy frecuentes",
+        "ratherRare": "Bastante raras",
+        "rare": "Raras"
+      },
+      "loading": "Cargando frecuencia de especies...",
+      "empty": {
+        "title": "No hay especies en los últimos 30 días",
+        "description": "No se registraron detecciones en este período."
+      },
+      "error": {
+        "title": "No se pudo cargar la frecuencia de especies",
+        "message": "No se pudo cargar el resumen de especies. Inténtalo de nuevo."
+      },
+      "relative": {
+        "justNow": "ahora mismo",
+        "seconds": "{value} seg.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} h.",
+        "hoursAndMinutes": "{hours} h. {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} h."
+      },
+      "timeUnknown": "Hora desconocida"
     }
   },
   "detections": {

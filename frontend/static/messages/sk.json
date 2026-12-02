@@ -905,7 +905,35 @@
       "currentlyHearing": "Práve počuté",
       "detectionsGrid": "Nedávne detekcie",
       "liveSpectrogram": "Živý spektrogram",
-      "videoEmbed": "Vložené video"
+      "videoEmbed": "Vložené video",
+      "speciesFrequency": "Frekvencia druhov"
+    },
+    "speciesFrequency": {
+      "title": "Frekvencia druhov",
+      "groups": {
+        "veryFrequent": "Veľmi časté",
+        "ratherRare": "Skôr zriedkavé",
+        "rare": "Zriedkavé"
+      },
+      "loading": "Načítava sa frekvencia druhov...",
+      "empty": {
+        "title": "Žiadne druhy za posledných 30 dní",
+        "description": "V tomto období neboli zaznamenané žiadne detekcie."
+      },
+      "error": {
+        "title": "Frekvenciu druhov sa nepodarilo načítať",
+        "message": "Súhrn druhov sa nepodarilo načítať. Skúste to znova."
+      },
+      "relative": {
+        "justNow": "práve teraz",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} hod.",
+        "hoursAndMinutes": "{hours} hod. {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} hod."
+      },
+      "timeUnknown": "Čas neznámy"
     }
   },
   "detections": {

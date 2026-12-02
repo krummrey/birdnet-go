@@ -905,7 +905,35 @@
       "currentlyHearing": "Currently Hearing",
       "detectionsGrid": "Recent Detections",
       "liveSpectrogram": "Live Spectrogram",
-      "videoEmbed": "Video Embed"
+      "videoEmbed": "Video Embed",
+      "speciesFrequency": "Species Frequency"
+    },
+    "speciesFrequency": {
+      "title": "Species Frequency",
+      "groups": {
+        "veryFrequent": "Very Frequent",
+        "ratherRare": "Rather Rare",
+        "rare": "Rare"
+      },
+      "loading": "Loading species frequency...",
+      "empty": {
+        "title": "No species in the last 30 days",
+        "description": "No detections were recorded in this period."
+      },
+      "error": {
+        "title": "Could not load species frequency",
+        "message": "The species summary could not be loaded. Please try again."
+      },
+      "relative": {
+        "justNow": "Just now",
+        "seconds": "{value} s",
+        "minutes": "{value} min",
+        "hoursOnly": "{hours} h",
+        "hoursAndMinutes": "{hours} h {minutes} min",
+        "daysOnly": "{days} d",
+        "daysAndHours": "{days} d {hours} h"
+      },
+      "timeUnknown": "Time unknown"
     }
   },
   "detections": {
