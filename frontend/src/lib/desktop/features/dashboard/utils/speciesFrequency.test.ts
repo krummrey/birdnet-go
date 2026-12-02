@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyLiveCountOffsets,
   buildFrequencySnapshot,
   buildMembership,
   buildMembershipCasefoldIndex,
@@ -14,6 +15,7 @@ import {
   normalizeScientificName,
   rankSpecies,
   recordLiveSighting,
+  resolveLiveSpeciesKey,
   selectVisibleGroups,
   toEpochMs,
   type FrequencyMember,
@@ -211,6 +213,31 @@ describe('speciesFrequency snapshot and membership', () => {
     expect(groups.ratherRare).toHaveLength(12);
     expect(groups.rare).toHaveLength(12);
     expect(groups.rare.map(item => item.rank)).toEqual(expect.arrayContaining([37, 50, 100]));
+  });
+
+  it('adds live counts without changing ranks or group membership', () => {
+    const snapshot = buildFrequencySnapshot(makeRows(30));
+    const target = member(snapshot, 'Species 025');
+    expect(target).toMatchObject({ count: 6, rank: 25, group: 'rare' });
+
+    const updated = applyLiveCountOffsets(snapshot, new Map([[target.key, 50]]));
+    const after = member(updated, 'Species 025');
+
+    expect(after).toMatchObject({ count: 56, rank: 25, group: 'rare' });
+    expect(after.key).toBe(target.key);
+    expect(updated.memberKeys).toBe(snapshot.memberKeys);
+    expect(updated.casefoldIndex).toBe(snapshot.casefoldIndex);
+    expect(applyLiveCountOffsets(snapshot, new Map())).toBe(snapshot);
+  });
+
+  it('resolves the same live key as the last-seen pipeline', () => {
+    const membership = new Set(['Turdus merula']);
+    const index = new Map([['turdus merula', 'Turdus merula']]);
+
+    expect(resolveLiveSpeciesKey(membership, index, 'Turdus merula')).toBe('Turdus merula');
+    expect(resolveLiveSpeciesKey(membership, index, 'turdus merula')).toBe('Turdus merula');
+    expect(resolveLiveSpeciesKey(membership, index, 'Unknown bird')).toBeNull();
+    expect(resolveLiveSpeciesKey(membership, index, '')).toBeNull();
   });
 
   it('lets an older live override stay harmless against a newer snapshot value', () => {

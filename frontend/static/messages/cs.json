@@ -893,10 +893,11 @@
       "speciesFrequency": "Frekvence druhů"
     },
     "speciesFrequency": {
-      "title": "Frekvence druhů",
+      "title": "Nekdy zaznamenané ptáky",
+      "subtitle": "Seřazeno podle výskytu za posledních 30 dní",
       "groups": {
-        "veryFrequent": "Velmi časté",
-        "ratherRare": "Spíše vzácné",
+        "veryFrequent": "Časté",
+        "ratherRare": "Občasné",
         "rare": "Vzácné"
       },
       "loading": "Načítání frekvence druhů...",

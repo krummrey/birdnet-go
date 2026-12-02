@@ -418,6 +418,45 @@ export function lookupSnapshotMember(
   return snapshot.members.find(member => member.key === candidateKey) ?? null;
 }
 
+/**
+ * Resolves an SSE scientific name to the canonical snapshot key using the same
+ * exact-then-unique-casefold rule as the live last-seen pipeline. Returns null
+ * when the species is not part of the current snapshot.
+ */
+export function resolveLiveSpeciesKey(
+  membership: ReadonlySet<string>,
+  membershipCasefoldIndex: ReadonlyMap<string, string>,
+  scientificName: unknown
+): string | null {
+  const normalized = normalizeScientificName(scientificName);
+  if (normalized === '') return null;
+  if (membership.has(normalized)) return normalized;
+  return membershipCasefoldIndex.get(casefoldName(normalized)) ?? null;
+}
+
+/**
+ * Adds live detection counts to matching snapshot members without changing
+ * their ranks or groups. Group membership stays snapshot-owned until the next
+ * full refresh; only the displayed count and the within-group ordering (driven
+ * by the live last-seen map) change in the meantime.
+ */
+export function applyLiveCountOffsets(
+  snapshot: FrequencySnapshot,
+  liveCounts: ReadonlyMap<string, number>
+): FrequencySnapshot {
+  if (liveCounts.size === 0) return snapshot;
+
+  const members = snapshot.members.map(member => {
+    const offset = liveCounts.get(member.key);
+    if (offset === undefined || !Number.isFinite(offset) || offset <= 0) return member;
+    return { ...member, count: member.count + Math.trunc(offset) };
+  });
+
+  return members.some((member, index) => member !== snapshot.members.at(index))
+    ? { ...snapshot, members }
+    : snapshot;
+}
+
 /** Maximum of the valid snapshot and live timestamps; null when both are missing. */
 export function getEffectiveLastSeenMs(
   member: FrequencyMember,
@@ -542,12 +581,9 @@ export function recordLiveSighting(
   scientificName: unknown,
   timestampMs: number
 ): ReadonlyMap<string, number> {
-  const normalized = normalizeScientificName(scientificName);
-  if (normalized === '' || !Number.isFinite(timestampMs)) return liveLastSeen;
+  if (!Number.isFinite(timestampMs)) return liveLastSeen;
 
-  const key = membership.has(normalized)
-    ? normalized
-    : membershipCasefoldIndex.get(casefoldName(normalized));
+  const key = resolveLiveSpeciesKey(membership, membershipCasefoldIndex, scientificName);
   if (!key) return liveLastSeen;
 
   const existing = liveLastSeen.get(key);

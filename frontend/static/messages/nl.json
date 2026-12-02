@@ -893,10 +893,11 @@
       "speciesFrequency": "Soortfrequentie"
     },
     "speciesFrequency": {
-      "title": "Soortfrequentie",
+      "title": "Recent gedetecteerde vogels",
+      "subtitle": "Gesorteerd naar frequentie van de laatste 30 dagen",
       "groups": {
-        "veryFrequent": "Zeer frequent",
-        "ratherRare": "Vrij zeldzaam",
+        "veryFrequent": "Veelvoorkomend",
+        "ratherRare": "Soms",
         "rare": "Zeldzaam"
       },
       "loading": "Soortfrequentie laden...",

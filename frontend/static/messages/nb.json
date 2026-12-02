@@ -893,10 +893,11 @@
       "speciesFrequency": "Artsfrekvens"
     },
     "speciesFrequency": {
-      "title": "Artsfrekvens",
+      "title": "Nylige oppdagede fugler",
+      "subtitle": "Sortert etter oppdagelsesfrekvens for de siste 30 dagene",
       "groups": {
-        "veryFrequent": "Svært vanlige",
-        "ratherRare": "Ganske sjeldne",
+        "veryFrequent": "Vanlige",
+        "ratherRare": "Tilfeldige",
         "rare": "Sjeldne"
       },
       "loading": "Laster artsfrekvens...",

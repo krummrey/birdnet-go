@@ -893,10 +893,11 @@
       "speciesFrequency": "Species Frequency"
     },
     "speciesFrequency": {
-      "title": "Species Frequency",
+      "title": "Recently detected birds",
+      "subtitle": "Sorted by sighting frequency of the last 30 days",
       "groups": {
-        "veryFrequent": "Very Frequent",
-        "ratherRare": "Rather Rare",
+        "veryFrequent": "Frequent",
+        "ratherRare": "Occasional",
         "rare": "Rare"
       },
       "loading": "Loading species frequency...",

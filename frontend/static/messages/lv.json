@@ -893,10 +893,11 @@
       "speciesFrequency": "Sugu biežums"
     },
     "speciesFrequency": {
-      "title": "Sugu biežums",
+      "title": "Nekā atpazīti",
+      "subtitle": "Secīts pēc biežuma pēdienos 30 dienās",
       "groups": {
-        "veryFrequent": "Ļoti bieži",
-        "ratherRare": "Drīzāk reti",
+        "veryFrequent": "Bieži",
+        "ratherRare": "Dažreiz",
         "rare": "Reti"
       },
       "loading": "Ielādē sugu biežumu...",

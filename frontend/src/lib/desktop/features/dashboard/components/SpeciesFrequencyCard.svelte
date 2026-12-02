@@ -13,11 +13,15 @@ for the immediate SSE live-last-seen pipeline.
 Props:
 - serverTodayDate: server/browser "today" used for the window and refresh
 - liveLastSeen: live overrides from the existing dashboard SSE connection
+- liveCounts?: live count increments for species already in the snapshot
+- refreshToken?: bumps when an SSE detection names a species outside the snapshot
 - showThumbnails?: whether to render species thumbnails
 - onSnapshotMembershipChange: required; reports all snapshot species keys
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { flip, type AnimationConfig } from 'svelte/animate';
+  import { quintOut } from 'svelte/easing';
   import Card from '$lib/desktop/components/ui/Card.svelte';
   import EmptyState from '$lib/desktop/components/ui/EmptyState.svelte';
   import ErrorAlert from '$lib/desktop/components/ui/ErrorAlert.svelte';
@@ -31,6 +35,7 @@ Props:
   import {
     REFRESH_INTERVAL_MS,
     VISIBLE_PER_GROUP,
+    applyLiveCountOffsets,
     buildFrequencySnapshot,
     buildMembership,
     formatCompactRelativeTime,
@@ -45,11 +50,16 @@ Props:
 
   const logger = loggers.ui;
 
-  type LoadReason = 'initial' | 'interval' | 'date' | 'visibility' | 'retry';
+  type LoadReason = 'initial' | 'interval' | 'date' | 'visibility' | 'retry' | 'live';
+
+  // Live-detection tint steps, from freshest (0) to the last highlighted step (4).
+  type LiveTier = 0 | 1 | 2 | 3 | 4;
 
   interface Props {
     serverTodayDate: string;
     liveLastSeen: ReadonlyMap<string, number>;
+    liveCounts?: ReadonlyMap<string, number>;
+    refreshToken?: number;
     showThumbnails?: boolean;
     onSnapshotMembershipChange: (_membership: ReadonlySet<string>) => void;
   }
@@ -57,12 +67,39 @@ Props:
   let {
     serverTodayDate,
     liveLastSeen,
+    liveCounts = new Map<string, number>(),
+    refreshToken = 0,
     showThumbnails = true,
     onSnapshotMembershipChange,
   }: Props = $props();
 
   const RELATIVE_TICK_MS = 1000;
   const WINDOW_DAYS = 30;
+  // First-pass duration for the reorder movement; tuned to stay quick while
+  // still making the new position readable.
+  const FLIP_DURATION_MS = 1000;
+  // Age thresholds for the live-detection tint, in milliseconds. The tint runs
+  // from its darkest tone at detection time through progressively lighter steps
+  // until the card returns to its resting surface at 120 s. Every tier is
+  // derived from the live last-seen timestamp, so a re-detection restarts the
+  // whole staircase from the freshest tone.
+  const LIVE_TIER_1_MS = 10_000;
+  const LIVE_TIER_2_MS = 30_000;
+  const LIVE_TIER_3_MS = 60_000;
+  const LIVE_TIER_4_MS = 90_000;
+  const LIVE_TIER_RESET_MS = 120_000;
+  // First tier whose light surface needs dark text instead of white text.
+  const LIVE_DARK_TEXT_TIER = 3;
+
+  type FlipFromTo = Parameters<typeof flip>[1];
+
+  // Moves a card from its old slot to its new one when the sort order changes.
+  // An unchanged slot returns no duration, so idle updates schedule no
+  // animation at all.
+  function flipCard(node: HTMLElement, { from, to }: FlipFromTo): AnimationConfig {
+    if (from.top === to.top && from.left === to.left) return { duration: 0 };
+    return flip(node, { from, to }, { duration: FLIP_DURATION_MS, easing: quintOut });
+  }
 
   let snapshot = $state<FrequencySnapshot | null>(null);
   let loading = $state(true);
@@ -75,9 +112,14 @@ Props:
   let lastSuccessfulAt: number | null = null;
   let lastSuccessfulDate: string | null = null;
   let lastServerTodayDate: string | undefined;
+  // Seeded from the mount value so a token change that arrives before the
+  // effect's first run still counts as a change.
+  let lastRefreshToken = untrack(() => refreshToken);
+  let liveRefreshInFlight = false;
+  let liveRefreshPending = false;
 
   const groups: VisibleGroups | null = $derived(
-    snapshot ? selectVisibleGroups(snapshot, liveLastSeen) : null
+    snapshot ? selectVisibleGroups(applyLiveCountOffsets(snapshot, liveCounts), liveLastSeen) : null
   );
   const isEmpty = $derived(snapshot !== null && snapshot.members.length === 0);
   const isInitialLoading = $derived(loading && snapshot === null);
@@ -91,6 +133,37 @@ Props:
         ]
       : []
   );
+
+  function getLiveAge(key: string): number | null {
+    const liveMs = liveLastSeen.get(key);
+    if (liveMs === undefined || !Number.isFinite(liveMs)) return null;
+    return nowMs - liveMs;
+  }
+
+  // Maps the age of a live detection onto its tint step. Null means the card is
+  // at rest: no live timestamp, or the 120 s window has elapsed. A negative age
+  // (server clock slightly ahead) counts as freshly detected.
+  function liveTierFor(ageMs: number | null): LiveTier | null {
+    if (ageMs === null || !Number.isFinite(ageMs)) return null;
+    if (ageMs < LIVE_TIER_1_MS) return 0;
+    if (ageMs < LIVE_TIER_2_MS) return 1;
+    if (ageMs < LIVE_TIER_3_MS) return 2;
+    if (ageMs < LIVE_TIER_4_MS) return 3;
+    if (ageMs < LIVE_TIER_RESET_MS) return 4;
+    return null;
+  }
+
+  // Resting cards keep the shared grey surface with no border. A live tier
+  // replaces the surface with its palette tone and pairs it with the matching
+  // text colour; the class transition makes each step fade in softly.
+  function memberCardClass(tier: LiveTier | null): string {
+    const base =
+      'relative flex min-w-0 items-center gap-2 rounded-lg p-1.5 transition-colors duration-1000 ease-out motion-reduce:transition-none';
+    if (tier === null) return `${base} bg-[var(--color-base-200)]`;
+    const textClass =
+      tier >= LIVE_DARK_TEXT_TIER ? 'species-live-text-dark' : 'species-live-text-light';
+    return `${base} species-live-tier-${tier} ${textClass}`;
+  }
 
   function isStale(controller: AbortController): boolean {
     return destroyed || controller.signal.aborted || fetchController !== controller;
@@ -108,7 +181,7 @@ Props:
   async function loadSnapshot(reason: LoadReason): Promise<void> {
     if (destroyed) return;
 
-    const supersedes = reason === 'date' || reason === 'retry';
+    const supersedes = reason === 'date' || reason === 'retry' || reason === 'live';
     if (inFlight && !supersedes) return;
     if (inFlight) fetchController?.abort();
 
@@ -166,6 +239,28 @@ Props:
     return loadSnapshot('retry');
   }
 
+  // Collapses a burst of live refreshes into one running request. Token
+  // changes that arrive while it runs mark another pass instead of aborting
+  // the request in flight; one more refresh follows when it settles.
+  function requestLiveRefresh(): void {
+    if (destroyed) return;
+    liveRefreshPending = true;
+    void drainLiveRefreshes();
+  }
+
+  async function drainLiveRefreshes(): Promise<void> {
+    if (liveRefreshInFlight || destroyed) return;
+    liveRefreshInFlight = true;
+    try {
+      while (liveRefreshPending && !destroyed) {
+        liveRefreshPending = false;
+        await loadSnapshot('live');
+      }
+    } finally {
+      liveRefreshInFlight = false;
+    }
+  }
+
   function handleVisibilityChange(): void {
     if (destroyed || document.visibilityState !== 'visible') return;
     const overdueSince =
@@ -195,10 +290,6 @@ Props:
       : buildAppUrl(
           `/api/v2/media/species-image?name=${encodeURIComponent(member.scientificName)}`
         );
-  }
-
-  function countLabel(member: FrequencyMember): string {
-    return t('dashboard.newSpeciesHighlights.detections', { count: member.count });
   }
 
   function relativeTime(member: FrequencyMember): string {
@@ -233,6 +324,16 @@ Props:
     lastServerTodayDate = currentDate;
   });
 
+  $effect(() => {
+    const nextToken = refreshToken;
+    if (nextToken !== lastRefreshToken) {
+      lastRefreshToken = nextToken;
+      // Keep this effect dependent on the token alone; loadSnapshot reads
+      // other reactive values synchronously.
+      untrack(() => requestLiveRefresh());
+    }
+  });
+
   onMount(() => {
     void loadSnapshot('initial');
     const refreshTimer = setInterval(() => {
@@ -255,20 +356,24 @@ Props:
 </script>
 
 {#snippet cardHeader()}
-  <div class="flex items-start justify-between gap-3">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
     <h3 class="min-w-0 font-semibold">{t('dashboard.speciesFrequency.title')}</h3>
     {#if isInitialLoading}
       <SkeletonStatus
         label={t('dashboard.speciesFrequency.loading')}
         className="shrink-0 text-xs"
       />
+    {:else}
+      <p class="min-w-0 text-right text-sm text-[var(--color-base-content)]/60">
+        {t('dashboard.speciesFrequency.subtitle')}
+      </p>
     {/if}
   </div>
 {/snippet}
 
 <Card padding={false} header={cardHeader}>
   {#if isInitialLoading}
-    <div class="grid grid-cols-3 gap-3 px-4 pb-4" aria-busy="true">
+    <div class="grid grid-cols-3 gap-x-6 gap-y-3 px-6 pb-4" aria-busy="true">
       {#each ['veryFrequent', 'ratherRare', 'rare'] as group (group)}
         <section class="min-w-0 space-y-2">
           <Skeleton className="h-4 w-24" />
@@ -279,7 +384,7 @@ Props:
       {/each}
     </div>
   {:else if error && snapshot === null}
-    <div class="px-4 pb-4">
+    <div class="px-6 pb-4">
       <ErrorAlert
         title={t('dashboard.speciesFrequency.error.title')}
         message={error}
@@ -287,7 +392,7 @@ Props:
       />
     </div>
   {:else if isEmpty}
-    <div class="space-y-3 px-4 pb-4">
+    <div class="space-y-3 px-6 pb-4">
       {#if error}
         <ErrorAlert
           title={t('dashboard.speciesFrequency.error.title')}
@@ -301,7 +406,7 @@ Props:
       />
     </div>
   {:else if groups}
-    <div class="space-y-3 px-4 pb-4">
+    <div class="space-y-3 px-6 pb-4">
       {#if error}
         <ErrorAlert
           title={t('dashboard.speciesFrequency.error.title')}
@@ -310,7 +415,7 @@ Props:
         />
       {/if}
 
-      <div class="grid grid-cols-3 gap-3">
+      <div class="grid grid-cols-3 gap-x-6 gap-y-3">
         {#each columns as column (column.group)}
           <section class="min-w-0" aria-labelledby={`species-frequency-${column.group}`}>
             <h4
@@ -320,9 +425,13 @@ Props:
               {t(groupTitleKey(column.group))}
             </h4>
             <ul class="space-y-1.5">
-              {#each column.members as member (member.key)}
+              {#each column.members as member, index (member.key)}
+                {@const liveTier = liveTierFor(getLiveAge(member.key))}
                 <li
-                  class="flex min-w-0 items-center gap-2 rounded-md border border-[var(--color-base-200)] bg-[var(--color-base-100)] p-1.5"
+                  class={memberCardClass(liveTier)}
+                  data-live-tier={liveTier}
+                  style:z-index={column.members.length - index}
+                  animate:flipCard
                 >
                   {#if showThumbnails}
                     <img
@@ -335,23 +444,19 @@ Props:
                   {/if}
                   <div class="min-w-0 flex-1">
                     <div class="flex min-w-0 items-center justify-between gap-1.5">
-                      <span class="truncate text-sm leading-tight" title={member.scientificName}>
+                      <span
+                        class="min-w-0 truncate text-base font-medium leading-tight"
+                        title={member.scientificName}
+                      >
                         {displayName(member)}
                       </span>
-                      <span
-                        class="shrink-0 rounded-full bg-[var(--color-base-200)] px-1.5 py-0.5 text-xs tabular-nums"
-                        aria-label={countLabel(member)}
-                        title={countLabel(member)}
+                      <time
+                        class="species-live-time shrink-0 text-right text-xs"
+                        datetime={effectiveDateTime(member)}
                       >
-                        {member.count}
-                      </span>
+                        {relativeTime(member)}
+                      </time>
                     </div>
-                    <time
-                      class="block truncate text-xs text-[var(--color-base-content)]/60"
-                      datetime={effectiveDateTime(member)}
-                    >
-                      {relativeTime(member)}
-                    </time>
                   </div>
                 </li>
               {/each}
@@ -362,3 +467,72 @@ Props:
     </div>
   {/if}
 </Card>
+
+<style>
+  /* Live-detection tint tiers. The palette mirrors the daily-activity heatmap
+     (dailySummary's --heatmap-color-*), but is defined locally here because
+     that component scopes its variables to its own card. A fresh detection
+     starts at the darkest tone and lightens in steps until the card returns to
+     its resting surface at 120 s.
+
+     The heatmap ramp runs in opposite directions per theme: light theme uses
+     its darkest tones at the top of the scale, dark theme at the bottom. The
+     values below pick the matching step of each ramp, so the sequence always
+     reads dark -> light. Tiers 0-2 keep white text; from tier 3 on the surface
+     is light enough that dark text is required. */
+  .species-live-tier-0 {
+    background-color: #036; /* heatmap-color-9 */
+  }
+
+  .species-live-tier-1 {
+    background-color: #005595; /* heatmap-color-8 */
+  }
+
+  .species-live-tier-2 {
+    background-color: #0077be; /* heatmap-color-7 */
+  }
+
+  .species-live-tier-3 {
+    background-color: #99d7ed; /* heatmap-color-3 */
+  }
+
+  .species-live-tier-4 {
+    background-color: #ccebf6; /* heatmap-color-2 */
+  }
+
+  :global([data-theme='dark']) .species-live-tier-0 {
+    background-color: #164e63; /* heatmap-color-1 */
+  }
+
+  :global([data-theme='dark']) .species-live-tier-1 {
+    background-color: #0e7490; /* heatmap-color-2 */
+  }
+
+  :global([data-theme='dark']) .species-live-tier-2 {
+    background-color: #0891b2; /* heatmap-color-3 */
+  }
+
+  :global([data-theme='dark']) .species-live-tier-3 {
+    background-color: #93c5fd; /* heatmap-color-8 */
+  }
+
+  :global([data-theme='dark']) .species-live-tier-4 {
+    background-color: #bfdbfe; /* heatmap-color-9 */
+  }
+
+  /* Text for the dark tiers; the light tiers use a fixed dark slate so it stays
+     readable in both themes, where --color-base-content flips to light. */
+  .species-live-text-light {
+    color: #fff;
+  }
+
+  .species-live-text-dark {
+    color: #0f172a; /* slate-900 */
+  }
+
+  /* The relative time follows the card's text colour instead of the shared
+     base-content token, so it stays legible on every tier. */
+  .species-live-time {
+    color: color-mix(in srgb, currentcolor 70%, transparent);
+  }
+</style>

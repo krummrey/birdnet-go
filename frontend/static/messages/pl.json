@@ -893,10 +893,11 @@
       "speciesFrequency": "Częstotliwość gatunków"
     },
     "speciesFrequency": {
-      "title": "Częstotliwość gatunków",
+      "title": "Niedawno wykryte ptaki",
+      "subtitle": "Posortowane według częstotliwości ostatnich 30 dni",
       "groups": {
-        "veryFrequent": "Bardzo częste",
-        "ratherRare": "Raczej rzadkie",
+        "veryFrequent": "Częste",
+        "ratherRare": "Okazjonalnie",
         "rare": "Rzadkie"
       },
       "loading": "Ładowanie częstotliwości gatunków...",

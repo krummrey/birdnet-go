@@ -893,10 +893,11 @@
       "speciesFrequency": "Fajgyakoriság"
     },
     "speciesFrequency": {
-      "title": "Fajgyakoriság",
+      "title": "Gyorsan észlelve",
+      "subtitle": "30 napon belüli megfigyelések sorrendben",
       "groups": {
-        "veryFrequent": "Nagyon gyakori",
-        "ratherRare": "Inkább ritka",
+        "veryFrequent": "Gyakori",
+        "ratherRare": "Időnként",
         "rare": "Ritka"
       },
       "loading": "Fajgyakoriság betöltése...",

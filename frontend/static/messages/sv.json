@@ -893,10 +893,11 @@
       "speciesFrequency": "Artfrekvens"
     },
     "speciesFrequency": {
-      "title": "Artfrekvens",
+      "title": "Nyligen upptäckta fåglar",
+      "subtitle": "Sorterad efter observationer under senaste 30 dagarna",
       "groups": {
-        "veryFrequent": "Mycket vanliga",
-        "ratherRare": "Ganska sällsynta",
+        "veryFrequent": "Vanliga",
+        "ratherRare": "Ibland",
         "rare": "Sällsynta"
       },
       "loading": "Läser in artfrekvens...",

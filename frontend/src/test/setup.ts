@@ -55,6 +55,13 @@ if (
   }
 }
 
+// jsdom does not implement the Web Animations API. Svelte's animate: directives
+// call element.getAnimations() while reconciling a keyed {#each} block, so give
+// component tests the minimal empty implementation instead of throwing.
+if (typeof Element !== 'undefined' && typeof Element.prototype.getAnimations !== 'function') {
+  Element.prototype.getAnimations = () => [];
+}
+
 // Note: API utilities are not mocked globally to allow their own tests to run
 // Component tests that need API mocks should mock them individually
 

@@ -893,10 +893,11 @@
       "speciesFrequency": "Artensichtungen nach Häufigkeit"
     },
     "speciesFrequency": {
-      "title": "Artensichtungen nach Häufigkeit",
+      "title": "Kürzlich erkannte Vögel",
+      "subtitle": "Eingeordnet nach Sichtungshäufigkeit der letzten 30 Tage",
       "groups": {
-        "veryFrequent": "Sehr häufig",
-        "ratherRare": "Eher selten",
+        "veryFrequent": "Häufig",
+        "ratherRare": "Gelegentlich",
         "rare": "Selten"
       },
       "loading": "Artensichtungen werden geladen...",
