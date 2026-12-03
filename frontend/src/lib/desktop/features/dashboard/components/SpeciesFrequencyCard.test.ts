@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import SpeciesFrequencyCard from './SpeciesFrequencyCard.svelte';
+import dailySummarySource from './DailySummaryCard.svelte?raw';
+import speciesFrequencySource from './SpeciesFrequencyCard.svelte?raw';
 import { REFRESH_INTERVAL_MS, VISIBLE_PER_GROUP } from '../utils/speciesFrequency';
 
 const TODAY = '2026-12-01';
@@ -40,6 +42,71 @@ function deferred<T>(): {
     resolve = res;
   });
   return { promise, resolve };
+}
+
+type ThemeName = 'light' | 'dark';
+
+/** Expands #rgb to #rrggbb so equivalent palette values compare equal. */
+function normalizeHex(value: string): string {
+  const hex = value.trim().toLowerCase();
+  if (hex.length === 4) {
+    return `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`;
+  }
+  return hex;
+}
+
+/** Body of the first rule whose selector line is exactly `${selector} {`. */
+function ruleBody(source: string, selector: string): string {
+  const lines = source.split('\n');
+  const start = lines.findIndex(line => line.trim() === `${selector} {`);
+  expect(start, `missing ${selector} rule`).toBeGreaterThanOrEqual(0);
+  const end = lines.findIndex((line, index) => index > start && line.trim() === '}');
+  expect(end, `unterminated ${selector} rule`).toBeGreaterThan(start);
+  return lines.slice(start + 1, end).join('\n');
+}
+
+/** --heatmap-color-* declarations keyed by their palette index. */
+function paletteSteps(source: string, selector: string): Map<number, string> {
+  const steps = new Map<number, string>();
+  for (const match of ruleBody(source, selector).matchAll(
+    /--heatmap-color-(\d+):\s*(#[0-9a-fA-F]{3,6});/g
+  )) {
+    steps.set(Number(match[1]), normalizeHex(match[2]));
+  }
+  return steps;
+}
+
+/** Palette step referenced by a live tier in one theme. */
+function tierPaletteIndex(source: string, tier: number, theme: ThemeName): number {
+  const prefix = theme === 'dark' ? ":global([data-theme='dark']) " : '';
+  const body = ruleBody(source, `${prefix}.species-live-tier-${tier}`);
+  const match = body.match(/background-color:\s*var\(--heatmap-color-(\d+)\);/);
+  expect(match, `tier ${tier} (${theme}) background colour`).not.toBeNull();
+  return Number(match?.[1]);
+}
+
+/** Effective text colour applied to a live tier in one theme. */
+function tierTextColor(source: string, tier: number, theme: ThemeName): string {
+  const textClass = tier >= 3 ? 'dark' : 'light';
+  const selector =
+    theme === 'dark'
+      ? `:global([data-theme='dark']) .species-live-text-${textClass}`
+      : `.species-live-text-${textClass}`;
+  const match = ruleBody(source, selector).match(/color:\s*(#[0-9a-fA-F]{3,6});/);
+  expect(match, `${selector} colour`).not.toBeNull();
+  return normalizeHex(match?.[1] ?? '');
+}
+
+/**
+ * DailySummaryCard's effective heatmap text colour for a palette step: the
+ * light theme falls back to black for steps 1-4 and white for 5-9, while the
+ * dark theme sets white for 1-3 and black for 4-9.
+ */
+function dailySummaryTextColor(index: number, theme: ThemeName): string {
+  if (theme === 'dark') {
+    return index <= 3 ? '#ffffff' : '#000000';
+  }
+  return index <= 4 ? '#000000' : '#ffffff';
 }
 
 function renderCard(
@@ -576,4 +643,70 @@ describe('SpeciesFrequencyCard', () => {
 
     expect(onSnapshotMembershipChange).toHaveBeenCalledTimes(1);
   });
+});
+
+/**
+ * DailySummaryCard scopes its --heatmap-color-* palette to its own card, so
+ * SpeciesFrequencyCard mirrors the steps it needs. jsdom does not resolve CSS
+ * custom properties, so this test reads both Svelte sources and asserts the
+ * mirrored values, tier mapping and text colours stay identical.
+ */
+describe('heatmap palette parity with DailySummaryCard', () => {
+  const selectors = {
+    dailySummary: {
+      light: '.daily-summary-card',
+      dark: ":global([data-theme='dark']) .daily-summary-card",
+    },
+    speciesFrequency: {
+      light: '.species-frequency-live',
+      dark: ":global([data-theme='dark']) .species-frequency-live",
+    },
+  } as const;
+
+  const dailyPalette = (theme: ThemeName) =>
+    paletteSteps(dailySummarySource, selectors.dailySummary[theme]);
+  const speciesPalette = (theme: ThemeName) =>
+    paletteSteps(speciesFrequencySource, selectors.speciesFrequency[theme]);
+
+  it.each(['light', 'dark'] as const)(
+    'mirrors only palette steps DailySummaryCard defines in the %s theme',
+    theme => {
+      const daily = dailyPalette(theme);
+      const species = speciesPalette(theme);
+
+      expect(species.size).toBeGreaterThan(0);
+      for (const [index, value] of species) {
+        expect(daily.get(index), `${theme} --heatmap-color-${index}`).toBe(value);
+      }
+    }
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'maps every live tier to DailySummaryCard’s palette step in the %s theme',
+    theme => {
+      const daily = dailyPalette(theme);
+      const species = speciesPalette(theme);
+
+      for (let tier = 0; tier < 5; tier++) {
+        const index = tierPaletteIndex(speciesFrequencySource, tier, theme);
+        expect(
+          species.get(index),
+          `tier ${tier} uses ${theme} --heatmap-color-${index}`
+        ).toBeDefined();
+        expect(species.get(index)).toBe(daily.get(index));
+      }
+    }
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'uses DailySummaryCard’s text colour for every live tier in the %s theme',
+    theme => {
+      for (let tier = 0; tier < 5; tier++) {
+        const index = tierPaletteIndex(speciesFrequencySource, tier, theme);
+        expect(tierTextColor(speciesFrequencySource, tier, theme), `tier ${tier} (${theme})`).toBe(
+          dailySummaryTextColor(index, theme)
+        );
+      }
+    }
+  );
 });
