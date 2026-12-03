@@ -79,16 +79,19 @@ Props:
   // still making the new position readable.
   const FLIP_DURATION_MS = 1000;
   // Age thresholds for the live-detection tint, in milliseconds. The tint runs
-  // from its darkest tone at detection time through progressively lighter steps
-  // until the card returns to its resting surface at 120 s. Every tier is
-  // derived from the live last-seen timestamp, so a re-detection restarts the
-  // whole staircase from the freshest tone.
+  // from its most intense tone at detection time through progressively calmer
+  // steps until the card returns to its resting surface at 120 s. The heatmap
+  // ramps run in opposite directions, so that is dark -> light in the light
+  // theme and light -> dark in the dark theme. Every tier is derived from the
+  // live last-seen timestamp, so a re-detection restarts the whole staircase
+  // from the freshest tone.
   const LIVE_TIER_1_MS = 10_000;
   const LIVE_TIER_2_MS = 30_000;
   const LIVE_TIER_3_MS = 60_000;
   const LIVE_TIER_4_MS = 90_000;
   const LIVE_TIER_RESET_MS = 120_000;
-  // First tier whose light surface needs dark text instead of white text.
+  // First tier whose light-theme surface needs dark text instead of white
+  // text; the dark theme swaps these colours in CSS with its reversed ramp.
   const LIVE_DARK_TEXT_TIER = 3;
 
   type FlipFromTo = Parameters<typeof flip>[1];
@@ -415,7 +418,7 @@ Props:
         />
       {/if}
 
-      <div class="grid grid-cols-3 gap-x-6 gap-y-3">
+      <div class="species-frequency-live grid grid-cols-3 gap-x-6 gap-y-3">
         {#each columns as column (column.group)}
           <section class="min-w-0" aria-labelledby={`species-frequency-${column.group}`}>
             <h4
@@ -469,65 +472,90 @@ Props:
 </Card>
 
 <style>
-  /* Live-detection tint tiers. The palette mirrors the daily-activity heatmap
-     (dailySummary's --heatmap-color-*), but is defined locally here because
-     that component scopes its variables to its own card. A fresh detection
-     starts at the darkest tone and lightens in steps until the card returns to
-     its resting surface at 120 s.
+  /* Live-detection tint tiers. The palette mirrors DailySummaryCard's
+     daily-activity heatmap (--heatmap-color-*). That component scopes its
+     variables to its own card, so the same values are mirrored here under the
+     same names; SpeciesFrequencyCard.test.ts asserts both stay in sync. A fresh
+     detection starts at the strongest step and calms in stages until the card
+     returns to its resting surface at 120 s.
 
-     The heatmap ramp runs in opposite directions per theme: light theme uses
-     its darkest tones at the top of the scale, dark theme at the bottom. The
-     values below pick the matching step of each ramp, so the sequence always
-     reads dark -> light. Tiers 0-2 keep white text; from tier 3 on the surface
-     is light enough that dark text is required. */
+     The same five heatmap steps are used in both themes, but the ramps run in
+     opposite directions: light theme's high steps are dark, dark theme's high
+     steps are light. A fresh detection therefore reads dark -> light by day and
+     light -> dark at night. */
+  .species-frequency-live {
+    --heatmap-color-2: #ccebf6;
+    --heatmap-color-3: #99d7ed;
+    --heatmap-color-7: #0077be;
+    --heatmap-color-8: #005595;
+    --heatmap-color-9: #036;
+  }
+
+  :global([data-theme='dark']) .species-frequency-live {
+    --heatmap-color-2: #0e7490;
+    --heatmap-color-3: #0891b2;
+    --heatmap-color-7: #60a5fa;
+    --heatmap-color-8: #93c5fd;
+    --heatmap-color-9: #bfdbfe;
+  }
+
   .species-live-tier-0 {
-    background-color: #036; /* heatmap-color-9 */
+    background-color: var(--heatmap-color-9);
   }
 
   .species-live-tier-1 {
-    background-color: #005595; /* heatmap-color-8 */
+    background-color: var(--heatmap-color-8);
   }
 
   .species-live-tier-2 {
-    background-color: #0077be; /* heatmap-color-7 */
+    background-color: var(--heatmap-color-7);
   }
 
   .species-live-tier-3 {
-    background-color: #99d7ed; /* heatmap-color-3 */
+    background-color: var(--heatmap-color-3);
   }
 
   .species-live-tier-4 {
-    background-color: #ccebf6; /* heatmap-color-2 */
+    background-color: var(--heatmap-color-2);
   }
 
   :global([data-theme='dark']) .species-live-tier-0 {
-    background-color: #164e63; /* heatmap-color-1 */
+    background-color: var(--heatmap-color-9);
   }
 
   :global([data-theme='dark']) .species-live-tier-1 {
-    background-color: #0e7490; /* heatmap-color-2 */
+    background-color: var(--heatmap-color-8);
   }
 
   :global([data-theme='dark']) .species-live-tier-2 {
-    background-color: #0891b2; /* heatmap-color-3 */
+    background-color: var(--heatmap-color-7);
   }
 
   :global([data-theme='dark']) .species-live-tier-3 {
-    background-color: #93c5fd; /* heatmap-color-8 */
+    background-color: var(--heatmap-color-3);
   }
 
   :global([data-theme='dark']) .species-live-tier-4 {
-    background-color: #bfdbfe; /* heatmap-color-9 */
+    background-color: var(--heatmap-color-2);
   }
 
-  /* Text for the dark tiers; the light tiers use a fixed dark slate so it stays
-     readable in both themes, where --color-base-content flips to light. */
+  /* In the light theme tiers 0-2 sit on dark steps with white text and tiers
+     3-4 on light steps with black text. The dark theme's reversed ramp flips
+     both pairings. */
   .species-live-text-light {
     color: #fff;
   }
 
   .species-live-text-dark {
-    color: #0f172a; /* slate-900 */
+    color: #000;
+  }
+
+  :global([data-theme='dark']) .species-live-text-light {
+    color: #000;
+  }
+
+  :global([data-theme='dark']) .species-live-text-dark {
+    color: #fff;
   }
 
   /* The relative time follows the card's text colour instead of the shared
