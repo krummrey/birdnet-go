@@ -918,7 +918,11 @@
         "daysOnly": "{days} d.",
         "daysAndHours": "{days} d. {hours} st."
       },
-      "timeUnknown": "Laiks nav zināms"
+      "timeUnknown": "Laiks nav zināms",
+      "visibleCount": {
+        "label": "Sugas uz kolonnu",
+        "helpText": "Pusplatuma režīmā tāds pats sugu skaits tiek rādīts vienā sarakstā, jaunākās vispirms."
+      }
     }
   },
   "detections": {

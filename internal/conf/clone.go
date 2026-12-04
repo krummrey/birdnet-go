@@ -191,6 +191,10 @@ func cloneDashboardElements(in []DashboardElement) []DashboardElement {
 			g := *e.Grid
 			e.Grid = &g
 		}
+		if e.SpeciesFrequency != nil {
+			sf := *e.SpeciesFrequency
+			e.SpeciesFrequency = &sf
+		}
 		out[i] = e
 	}
 	return out

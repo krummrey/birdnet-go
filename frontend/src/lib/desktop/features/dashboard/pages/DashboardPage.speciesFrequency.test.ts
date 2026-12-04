@@ -550,4 +550,23 @@ describe('DashboardPage species-frequency SSE integration', () => {
     await waitFor(() => expect(summaryCalls).toBe(2));
     await waitFor(() => expect(screen.getByText('Rank 51')).toBeInTheDocument());
   });
+
+  it('renders the newest twelve species as one list when the layout is half width', async () => {
+    appState.layout = {
+      elements: [
+        { id: 'species-frequency-0', type: 'species-frequency', enabled: true, width: 'half' },
+        { id: 'detections-grid-0', type: 'detections-grid', enabled: true },
+      ],
+    };
+
+    render(DashboardPage);
+    await screen.findByText('Rank 50');
+
+    const list = document.querySelector('.species-frequency-live');
+    if (!(list instanceof HTMLElement)) throw new Error('missing half-width list');
+
+    expect(list.children).toHaveLength(12);
+    expect(list.children[0].textContent).toContain('Rank 50');
+    expect(list.querySelectorAll('[data-frequency-group]')).toHaveLength(12);
+  });
 });

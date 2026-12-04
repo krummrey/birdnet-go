@@ -726,6 +726,8 @@ export type TranslationKey =
   | 'dashboard.speciesFrequency.relative.daysOnly' // params: days
   | 'dashboard.speciesFrequency.relative.daysAndHours' // params: days, hours
   | 'dashboard.speciesFrequency.timeUnknown'
+  | 'dashboard.speciesFrequency.visibleCount.label'
+  | 'dashboard.speciesFrequency.visibleCount.helpText'
   | 'detections.title'
   | 'detections.titles.hourly' // params: hour, date
   | 'detections.titles.hourlyRange' // params: startHour, endHour, date

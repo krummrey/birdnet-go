@@ -918,7 +918,11 @@
         "daysOnly": "{days} n",
         "daysAndHours": "{days} n {hours} ó"
       },
-      "timeUnknown": "Ismeretlen idő"
+      "timeUnknown": "Ismeretlen idő",
+      "visibleCount": {
+        "label": "Fajok oszloponként",
+        "helpText": "Fél szélességnél ugyanannyi faj jelenik meg egy listában, a legújabbakkal elöl."
+      }
     }
   },
   "detections": {

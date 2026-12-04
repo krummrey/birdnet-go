@@ -75,6 +75,7 @@ Performance Optimizations:
     dashboardLayout,
     settingsDataLoaded,
     settingsStore,
+    DEFAULT_SPECIES_FREQUENCY_VISIBLE_COUNT,
   } from '$lib/stores/settings';
   import type { Dashboard, DashboardElement, DashboardLayout } from '$lib/stores/settings';
   import { dashboardEditMode } from '$lib/stores/dashboardEditMode';
@@ -85,6 +86,7 @@ Performance Optimizations:
   import MiniSpectrogram from '$lib/desktop/features/dashboard/components/MiniSpectrogram.svelte';
   import DashboardEditMode from '$lib/desktop/features/dashboard/components/DashboardEditMode.svelte';
   import DailySummaryConfigForm from '$lib/desktop/features/dashboard/components/DailySummaryConfigForm.svelte';
+  import SpeciesFrequencyConfigForm from '$lib/desktop/features/dashboard/components/SpeciesFrequencyConfigForm.svelte';
   import {
     applyLiveSpeciesDetection,
     applyMembershipChange,
@@ -92,6 +94,7 @@ Performance Optimizations:
     normalizeScientificName,
     resolveLiveSpeciesKey,
   } from '$lib/desktop/features/dashboard/utils/speciesFrequency';
+  import { getEffectiveWidth } from '$lib/desktop/features/dashboard/utils/elementWidths';
   import {
     Image,
     Map as MapIcon,
@@ -1680,6 +1683,13 @@ Performance Optimizations:
           config={element.summary ?? { summaryLimit: 30 }}
           onUpdate={config => onUpdate({ ...element, summary: config })}
         />
+      {:else if element.type === 'species-frequency'}
+        <SpeciesFrequencyConfigForm
+          config={element.speciesFrequency ?? {
+            visibleCount: DEFAULT_SPECIES_FREQUENCY_VISIBLE_COUNT,
+          }}
+          onUpdate={config => onUpdate({ ...element, speciesFrequency: config })}
+        />
       {/if}
     {/snippet}
 
@@ -1726,6 +1736,8 @@ Performance Optimizations:
           {liveLastSeen}
           liveCounts={liveSpeciesCounts}
           {showThumbnails}
+          layoutWidth={getEffectiveWidth(element)}
+          visibleCount={element.speciesFrequency?.visibleCount}
           refreshToken={speciesFrequencyRefreshToken}
           onSnapshotMembershipChange={handleSnapshotMembershipChange}
         />

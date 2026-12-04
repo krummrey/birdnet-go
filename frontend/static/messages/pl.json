@@ -918,7 +918,11 @@
         "daysOnly": "{days} d.",
         "daysAndHours": "{days} d. {hours} godz."
       },
-      "timeUnknown": "Nieznany czas"
+      "timeUnknown": "Nieznany czas",
+      "visibleCount": {
+        "label": "Gatunki w kolumnie",
+        "helpText": "Przy połowie szerokości ta sama liczba gatunków jest wyświetlana jako jedna lista, od najnowszych."
+      }
     }
   },
   "detections": {

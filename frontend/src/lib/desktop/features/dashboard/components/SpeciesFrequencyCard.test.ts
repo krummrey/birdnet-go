@@ -115,6 +115,8 @@ function renderCard(
     liveLastSeen: ReadonlyMap<string, number>;
     refreshToken: number;
     showThumbnails: boolean;
+    layoutWidth: 'full' | 'half';
+    visibleCount: number;
   }> = {}
 ) {
   const onSnapshotMembershipChange = vi.fn();
@@ -124,6 +126,7 @@ function renderCard(
       liveLastSeen: new Map(),
       refreshToken: 0,
       showThumbnails: false,
+      layoutWidth: 'full',
       onSnapshotMembershipChange,
       ...overrides,
     },
@@ -176,6 +179,29 @@ describe('SpeciesFrequencyCard', () => {
     expect(screen.getByText('Rank 37')).toBeInTheDocument();
     expect(screen.getByText('Rank 50')).toBeInTheDocument();
     expect(screen.getByText('Rank 100')).toBeInTheDocument();
+  });
+
+  it('limits each full-width column to the configured visible count', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(30)));
+    const { container } = renderCard({ visibleCount: 6 });
+
+    await screen.findByText('Rank 1');
+
+    expect(container.querySelectorAll('li')).toHaveLength(18);
+    expect(screen.queryByText('Rank 7')).not.toBeInTheDocument();
+    expect(screen.getByText('Rank 6')).toBeInTheDocument();
+    expect(screen.getByText('Rank 18')).toBeInTheDocument();
+    expect(screen.getByText('Rank 25')).toBeInTheDocument();
+  });
+
+  it('falls back to the default when the configured count is not selectable', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(30)));
+    const { container } = renderCard({ visibleCount: 0 });
+
+    await screen.findByText('Rank 1');
+
+    // 12 very frequent + 12 rather rare + the 6 remaining rare species.
+    expect(container.querySelectorAll('li')).toHaveLength(30);
   });
 
   it('renders each member card on the shared grey surface with a stacked elevation', async () => {
@@ -397,6 +423,128 @@ describe('SpeciesFrequencyCard', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(container.querySelectorAll('[data-skeleton].h-10')).toHaveLength(3 * VISIBLE_PER_GROUP);
+  });
+
+  it('reserves twelve rows in the half-width loading skeleton', async () => {
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}));
+    const { container } = renderCard({ layoutWidth: 'half' });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(container.querySelectorAll('[data-skeleton].h-10')).toHaveLength(VISIBLE_PER_GROUP);
+  });
+
+  it('reserves the configured number of rows in both loading skeletons', async () => {
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}));
+    const full = renderCard({ visibleCount: 8 });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(full.container.querySelectorAll('[data-skeleton].h-10')).toHaveLength(3 * 8);
+
+    cleanup();
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}));
+    const half = renderCard({ layoutWidth: 'half', visibleCount: 6 });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(half.container.querySelectorAll('[data-skeleton].h-10')).toHaveLength(6);
+  });
+
+  it('keeps the three-column layout and no row labels in full width', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(30)));
+    const { container } = renderCard();
+
+    await screen.findByText('Rank 1');
+
+    expect(container.querySelectorAll('.species-frequency-live > section')).toHaveLength(3);
+    expect(container.querySelector('[data-frequency-group]')).toBeNull();
+    // The group palette scope is half-width only.
+    expect(container.querySelector('[class*="species-live-group-"]')).toBeNull();
+  });
+
+  it('applies the group palette class to half-width rows', async () => {
+    const rows = makeRows(40).map((row, index) => {
+      const rank = index + 1;
+      if (rank === 13) return { ...row, last_heard: '2026-03-01T00:00:00Z' };
+      if (rank === 30) return { ...row, last_heard: '2026-02-01T00:00:00Z' };
+      return row;
+    });
+    fetchMock.mockResolvedValue(response(rows));
+    const { container } = renderCard({ layoutWidth: 'half' });
+
+    await screen.findByText('Rank 13');
+
+    const halfRows = Array.from(container.querySelectorAll('.species-frequency-half > li'));
+    expect(halfRows).toHaveLength(VISIBLE_PER_GROUP);
+    for (const row of halfRows) {
+      const group = row
+        .querySelector('[data-frequency-group]')
+        ?.getAttribute('data-frequency-group');
+      expect(group).not.toBeNull();
+      expect(row.className).toContain(`species-live-group-${group}`);
+    }
+    expect(halfRows[0].className).toContain('species-live-group-ratherRare');
+    expect(halfRows[1].className).toContain('species-live-group-rare');
+  });
+
+  it('reuses the shared tier and text classes on half-width group rows', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(30)));
+    const live = new Map([['Species 001', Date.now() - 1_000]]);
+    renderCard({ layoutWidth: 'half', liveLastSeen: live });
+
+    await screen.findByText('Rank 1');
+
+    const rank1 = screen.getByText('Rank 1').closest('li');
+    if (!(rank1 instanceof HTMLElement)) throw new Error('missing rank 1 row');
+    expect(rank1.getAttribute('data-live-tier')).toBe('0');
+    expect(rank1.className).toContain('species-live-tier-0');
+    expect(rank1.className).toContain('species-live-text-light');
+    expect(rank1.className).toContain('species-live-group-veryFrequent');
+  });
+
+  it('shows the newest twelve species as one labeled list in half width', async () => {
+    const rows = makeRows(40).map((row, index) => {
+      const rank = index + 1;
+      if (rank === 13) return { ...row, last_heard: '2026-03-01T00:00:00Z' };
+      if (rank === 30) return { ...row, last_heard: '2026-02-01T00:00:00Z' };
+      return row;
+    });
+    fetchMock.mockResolvedValue(response(rows));
+    const { container } = renderCard({ layoutWidth: 'half' });
+
+    await screen.findByText('Rank 13');
+
+    const list = container.querySelector('.species-frequency-live');
+    if (!(list instanceof HTMLElement)) throw new Error('missing half-width list');
+
+    expect(list.children).toHaveLength(VISIBLE_PER_GROUP);
+    expect(list.children[0].textContent).toContain('Rank 13');
+    expect(list.children[1].textContent).toContain('Rank 30');
+
+    const labels = list.querySelectorAll('[data-frequency-group]');
+    expect(labels).toHaveLength(VISIBLE_PER_GROUP);
+    expect(labels[0].getAttribute('data-frequency-group')).toBe('ratherRare');
+    expect(labels[0].textContent.trim()).toBe('dashboard.speciesFrequency.groups.ratherRare');
+    expect(labels[1].getAttribute('data-frequency-group')).toBe('rare');
+  });
+
+  it('shows the configured number of newest species in the half-width list', async () => {
+    const rows = makeRows(40).map((row, index) => {
+      const rank = index + 1;
+      if (rank === 13) return { ...row, last_heard: '2026-03-01T00:00:00Z' };
+      if (rank === 30) return { ...row, last_heard: '2026-02-01T00:00:00Z' };
+      return row;
+    });
+    fetchMock.mockResolvedValue(response(rows));
+    const { container } = renderCard({ layoutWidth: 'half', visibleCount: 8 });
+
+    await screen.findByText('Rank 13');
+
+    const list = container.querySelector('.species-frequency-live');
+    if (!(list instanceof HTMLElement)) throw new Error('missing half-width list');
+
+    expect(list.children).toHaveLength(8);
+    expect(list.children[0].textContent).toContain('Rank 13');
+    expect(list.children[7].textContent).toContain('Rank 6');
+    expect(screen.queryByText('Rank 7')).not.toBeInTheDocument();
   });
 
   it('shows an initial error without reporting membership and retries', async () => {
@@ -709,4 +857,96 @@ describe('heatmap palette parity with DailySummaryCard', () => {
       }
     }
   );
+});
+
+/**
+ * Half-width rows resolve the shared --heatmap-color-* tier variables through
+ * their group scope, so the blue base palette stays untouched. jsdom cannot
+ * resolve custom properties, so these tests read the Svelte source directly.
+ */
+describe('half-width group palettes', () => {
+  const groupSelectors = {
+    ratherRare: {
+      light: '.species-frequency-half .species-live-group-ratherRare',
+      dark: ":global([data-theme='dark']) .species-frequency-half .species-live-group-ratherRare",
+    },
+    rare: {
+      light: '.species-frequency-half .species-live-group-rare',
+      dark: ":global([data-theme='dark']) .species-frequency-half .species-live-group-rare",
+    },
+  } as const;
+
+  const ochre: Record<ThemeName, Map<number, string>> = {
+    light: new Map<number, string>([
+      [2, '#f2e8d0'],
+      [3, '#e6d1a0'],
+      [7, '#a36b0a'],
+      [8, '#865a0f'],
+      [9, '#5b3b0b'],
+    ]),
+    dark: new Map<number, string>([
+      [2, '#8a5915'],
+      [3, '#a06d1a'],
+      [7, '#debd7c'],
+      [8, '#e8d5a8'],
+      [9, '#f1e7cc'],
+    ]),
+  };
+  const burgundy: Record<ThemeName, Map<number, string>> = {
+    light: new Map<number, string>([
+      [2, '#efd3db'],
+      [3, '#e0a6b8'],
+      [7, '#9e2046'],
+      [8, '#7d183a'],
+      [9, '#56102a'],
+    ]),
+    dark: new Map<number, string>([
+      [2, '#851941'],
+      [3, '#9b2049'],
+      [7, '#d8829a'],
+      [8, '#e3acbb'],
+      [9, '#eecfd7'],
+    ]),
+  };
+
+  it.each(['light', 'dark'] as const)(
+    'uses the earthy ochre ramp for occasional species in the %s theme',
+    theme => {
+      expect(paletteSteps(speciesFrequencySource, groupSelectors.ratherRare[theme])).toEqual(
+        ochre[theme]
+      );
+    }
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'uses the burgundy ramp for rare species in the %s theme',
+    theme => {
+      expect(paletteSteps(speciesFrequencySource, groupSelectors.rare[theme])).toEqual(
+        burgundy[theme]
+      );
+    }
+  );
+
+  it('keeps the base blue palette unchanged so full width is unaffected', () => {
+    expect(paletteSteps(speciesFrequencySource, '.species-frequency-live')).toEqual(
+      new Map<number, string>([
+        [2, '#ccebf6'],
+        [3, '#99d7ed'],
+        [7, '#0077be'],
+        [8, '#005595'],
+        [9, '#003366'],
+      ])
+    );
+    expect(
+      paletteSteps(speciesFrequencySource, ":global([data-theme='dark']) .species-frequency-live")
+    ).toEqual(
+      new Map<number, string>([
+        [2, '#0e7490'],
+        [3, '#0891b2'],
+        [7, '#60a5fa'],
+        [8, '#93c5fd'],
+        [9, '#bfdbfe'],
+      ])
+    );
+  });
 });

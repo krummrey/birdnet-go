@@ -85,13 +85,14 @@ func newPopulatedSettings() *Settings {
 	s.Realtime.Dashboard.CustomColors = &CustomColors{Primary: "#2563eb"}
 	s.Realtime.Dashboard.Layout.Elements = []DashboardElement{
 		{
-			ID:      "banner-0",
-			Type:    "banner",
-			Enabled: true,
-			Banner:  &BannerConfig{Title: "Home"},
-			Video:   &VideoEmbedConfig{URL: "https://youtu.be/abc"},
-			Summary: &DailySummaryConfig{SummaryLimit: 30},
-			Grid:    &DetectionsGridConfig{},
+			ID:               "banner-0",
+			Type:             "banner",
+			Enabled:          true,
+			Banner:           &BannerConfig{Title: "Home"},
+			Video:            &VideoEmbedConfig{URL: "https://youtu.be/abc"},
+			Summary:          &DailySummaryConfig{SummaryLimit: 30},
+			Grid:             &DetectionsGridConfig{},
+			SpeciesFrequency: &SpeciesFrequencyConfig{VisibleCount: 6},
 		},
 	}
 
@@ -218,6 +219,7 @@ func mutateCloneEverywhere(dst *Settings) {
 	dst.Realtime.Dashboard.Layout.Elements[0].Banner.Title = mutated
 	dst.Realtime.Dashboard.Layout.Elements[0].Video.URL = mutated
 	dst.Realtime.Dashboard.Layout.Elements[0].Summary.SummaryLimit = 0
+	dst.Realtime.Dashboard.Layout.Elements[0].SpeciesFrequency.VisibleCount = 0
 	dst.Realtime.Dashboard.Layout.Elements[0].ID = mutated
 	dst.Realtime.Dashboard.Layout.Elements = append(dst.Realtime.Dashboard.Layout.Elements,
 		DashboardElement{ID: "added"})
@@ -351,6 +353,8 @@ func assertSourceUnchanged(t *testing.T, src *Settings) {
 	assert.Equal(t, "https://youtu.be/abc", elem.Video.URL)
 	require.NotNil(t, elem.Summary)
 	assert.Equal(t, 30, elem.Summary.SummaryLimit)
+	require.NotNil(t, elem.SpeciesFrequency)
+	assert.Equal(t, 6, elem.SpeciesFrequency.VisibleCount)
 
 	assert.Equal(t, []string{"Canis familiaris"}, src.Realtime.DogBarkFilter.Species)
 	assert.Equal(t, []string{"Strix aluco"}, src.Realtime.DaylightFilter.Species)
