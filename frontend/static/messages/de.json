@@ -934,7 +934,11 @@
         "daysOnly": "{days} T",
         "daysAndHours": "{days} T {hours} Std."
       },
-      "timeUnknown": "Keine Angabe"
+      "timeUnknown": "Keine Angabe",
+      "visibleCount": {
+        "label": "Arten pro Spalte",
+        "helpText": "In halber Breite wird dieselbe Anzahl Arten als eine Liste mit den neuesten zuerst angezeigt."
+      }
     }
   },
   "detections": {

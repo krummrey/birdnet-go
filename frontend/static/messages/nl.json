@@ -934,7 +934,11 @@
         "daysOnly": "{days} d.",
         "daysAndHours": "{days} d. {hours} u"
       },
-      "timeUnknown": "Tijd onbekend"
+      "timeUnknown": "Tijd onbekend",
+      "visibleCount": {
+        "label": "Soorten per kolom",
+        "helpText": "Bij halve breedte wordt hetzelfde aantal soorten getoond als één lijst, met de nieuwste bovenaan."
+      }
     }
   },
   "detections": {

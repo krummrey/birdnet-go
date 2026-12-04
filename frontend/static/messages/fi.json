@@ -934,7 +934,11 @@
         "daysOnly": "{days} pv",
         "daysAndHours": "{days} pv {hours} t"
       },
-      "timeUnknown": "Aika tuntematon"
+      "timeUnknown": "Aika tuntematon",
+      "visibleCount": {
+        "label": "Lajeja per sarake",
+        "helpText": "Puolikkaalla leveydellä sama määrä lajeja näytetään yhtenä luettelona, uusimmat ensin."
+      }
     }
   },
   "detections": {

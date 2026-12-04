@@ -487,13 +487,16 @@ export function compareGroupMembers(
 }
 
 /**
- * Sorts every group by effective last seen and slices only the rare group's
- * visible twelve. The rare group is complete before this slice.
+ * Sorts every group by effective last seen and slices each group to the visible
+ * count (default twelve). The rare group is complete before this slice, so its
+ * most recently detected species survive.
  */
 export function selectVisibleGroups(
   snapshot: FrequencySnapshot,
-  liveLastSeen: ReadonlyMap<string, number>
+  liveLastSeen: ReadonlyMap<string, number>,
+  limit: number = VISIBLE_PER_GROUP
 ): VisibleGroups {
+  const visibleCount = Math.max(0, Math.trunc(limit));
   const groups: VisibleGroups = { veryFrequent: [], ratherRare: [], rare: [] };
 
   for (const member of snapshot.members) {
@@ -504,8 +507,26 @@ export function selectVisibleGroups(
     members.sort((a, b) => compareGroupMembers(a, b, liveLastSeen));
   }
 
-  groups.rare = groups.rare.slice(0, VISIBLE_PER_GROUP);
+  groups.veryFrequent = groups.veryFrequent.slice(0, visibleCount);
+  groups.ratherRare = groups.ratherRare.slice(0, visibleCount);
+  groups.rare = groups.rare.slice(0, visibleCount);
   return groups;
+}
+
+/**
+ * Selects the newest species across every frequency group for the half-width
+ * layout. Sorting uses the same effective last-seen comparator as the group
+ * columns, so snapshot timestamps and live overrides behave identically. Each
+ * member keeps its snapshot group.
+ */
+export function selectLatestSpecies(
+  snapshot: FrequencySnapshot,
+  liveLastSeen: ReadonlyMap<string, number>,
+  limit: number = VISIBLE_PER_GROUP
+): FrequencyMember[] {
+  return [...snapshot.members]
+    .sort((a, b) => compareGroupMembers(a, b, liveLastSeen))
+    .slice(0, Math.max(0, Math.trunc(limit)));
 }
 
 /** Result of applying a new snapshot membership. */

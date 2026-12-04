@@ -245,6 +245,41 @@ func validateRetentionSettings(settings *RetentionSettings) error {
 	return nil
 }
 
+// Valid visible-species counts for the species-frequency dashboard element.
+// Zero is also accepted and means the element uses the default.
+const (
+	speciesFrequencyVisibleCount6       = 6
+	speciesFrequencyVisibleCount8       = 8
+	speciesFrequencyVisibleCountDefault = 12
+)
+
+// isValidSpeciesFrequencyVisibleCount reports whether count is zero (use the
+// default) or one of the selectable visible counts.
+func isValidSpeciesFrequencyVisibleCount(count int) bool {
+	switch count {
+	case 0, speciesFrequencyVisibleCount6, speciesFrequencyVisibleCount8, speciesFrequencyVisibleCountDefault:
+		return true
+	default:
+		return false
+	}
+}
+
+// normalizeSpeciesFrequencyVisibleCount resets an out-of-range species-frequency
+// visible count to the default and reports whether it changed the element.
+func normalizeSpeciesFrequencyVisibleCount(el *DashboardElement, index int) bool {
+	if el.SpeciesFrequency == nil || isValidSpeciesFrequencyVisibleCount(el.SpeciesFrequency.VisibleCount) {
+		return false
+	}
+
+	GetLogger().Warn("Dashboard layout element SpeciesFrequency VisibleCount is not one of 6, 8 or 12, resetting to default",
+		logger.Int("element_index", index),
+		logger.String("element_type", el.Type),
+		logger.Int("invalid_value", el.SpeciesFrequency.VisibleCount),
+		logger.Int("default_value", speciesFrequencyVisibleCountDefault))
+	el.SpeciesFrequency.VisibleCount = speciesFrequencyVisibleCountDefault
+	return true
+}
+
 func validateDashboardSettings(settings *Dashboard) error {
 	// Validate deprecated root SummaryLimit (only when non-zero, i.e. not yet migrated)
 	if settings.SummaryLimit != 0 && (settings.SummaryLimit < 10 || settings.SummaryLimit > 1000) {
@@ -282,6 +317,10 @@ func validateDashboardSettings(settings *Dashboard) error {
 				logger.String("element_type", el.Type),
 				logger.Int("invalid_value", el.Summary.SummaryLimit))
 			el.Summary.SummaryLimit = 10
+			settings.Layout.Elements[i] = el
+		}
+
+		if normalizeSpeciesFrequencyVisibleCount(&el, i) {
 			settings.Layout.Elements[i] = el
 		}
 	}

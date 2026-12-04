@@ -740,6 +740,7 @@ export interface DashboardElement {
   video?: VideoEmbedConfig;
   summary?: DailySummaryConfig;
   grid?: DetectionsGridConfig;
+  speciesFrequency?: SpeciesFrequencyConfig;
 }
 
 // Banner element configuration
@@ -765,6 +766,18 @@ export interface VideoEmbedConfig {
 // Daily summary element configuration
 export interface DailySummaryConfig {
   summaryLimit: number;
+}
+
+/** Species counts selectable for the species-frequency element. */
+export const SPECIES_FREQUENCY_VISIBLE_COUNTS = [6, 8, 12] as const;
+/** A selectable visible-species count for the species-frequency element. */
+export type SpeciesFrequencyVisibleCount = (typeof SPECIES_FREQUENCY_VISIBLE_COUNTS)[number];
+/** Visible-species count used when the element has no explicit setting. */
+export const DEFAULT_SPECIES_FREQUENCY_VISIBLE_COUNT: SpeciesFrequencyVisibleCount = 12;
+
+// Species frequency element configuration
+export interface SpeciesFrequencyConfig {
+  visibleCount: SpeciesFrequencyVisibleCount;
 }
 
 // Detections grid element configuration (placeholder for future card display options)

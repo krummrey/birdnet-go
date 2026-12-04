@@ -16,8 +16,10 @@ import {
   rankSpecies,
   recordLiveSighting,
   resolveLiveSpeciesKey,
+  selectLatestSpecies,
   selectVisibleGroups,
   toEpochMs,
+  VISIBLE_PER_GROUP,
   type FrequencyMember,
   type FrequencySnapshot,
 } from './speciesFrequency';
@@ -213,6 +215,63 @@ describe('speciesFrequency snapshot and membership', () => {
     expect(groups.ratherRare).toHaveLength(12);
     expect(groups.rare).toHaveLength(12);
     expect(groups.rare.map(item => item.rank)).toEqual(expect.arrayContaining([37, 50, 100]));
+  });
+
+  it('slices every group to a configured visible count', () => {
+    const snapshot = buildFrequencySnapshot(makeRows(30));
+
+    const groups = selectVisibleGroups(snapshot, new Map(), 6);
+
+    expect(groups.veryFrequent).toHaveLength(6);
+    expect(groups.ratherRare).toHaveLength(6);
+    expect(groups.rare).toHaveLength(6);
+    expect(groups.veryFrequent.map(item => item.rank)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(groups.ratherRare.map(item => item.rank)).toEqual([13, 14, 15, 16, 17, 18]);
+    expect(groups.rare.map(item => item.rank)).toEqual([25, 26, 27, 28, 29, 30]);
+  });
+
+  it('selects a configured number of newest species across all groups for the half-width list', () => {
+    const rows = makeRows(40).map((row, index) => {
+      const rank = index + 1;
+      if (rank === 13) return { ...row, last_heard: '2026-03-01T00:00:00Z' };
+      if (rank === 30) return { ...row, last_heard: '2026-02-01T00:00:00Z' };
+      return row;
+    });
+
+    const snapshot = buildFrequencySnapshot(rows);
+    const latest = selectLatestSpecies(snapshot, new Map(), 8);
+
+    expect(latest).toHaveLength(8);
+    expect(latest.slice(0, 2).map(item => item.rank)).toEqual([13, 30]);
+  });
+
+  it('selects the newest twelve across all groups for the half-width list', () => {
+    const rows = makeRows(40).map((row, index) => {
+      const rank = index + 1;
+      if (rank === 13) return { ...row, last_heard: '2026-03-01T00:00:00Z' };
+      if (rank === 30) return { ...row, last_heard: '2026-02-01T00:00:00Z' };
+      return row;
+    });
+
+    const snapshot = buildFrequencySnapshot(rows);
+    const latest = selectLatestSpecies(snapshot, new Map());
+
+    expect(latest).toHaveLength(VISIBLE_PER_GROUP);
+    expect(latest.slice(0, 2).map(item => item.rank)).toEqual([13, 30]);
+    expect(latest[0]?.group).toBe('ratherRare');
+    expect(latest[1]?.group).toBe('rare');
+  });
+
+  it('promotes a live sighting to the top of the half-width list without changing its group', () => {
+    const snapshot = buildFrequencySnapshot(makeRows(30));
+    const target = member(snapshot, 'Species 030');
+    const live = new Map([[target.key, Date.parse('2026-04-01T00:00:00Z')]]);
+
+    const latest = selectLatestSpecies(snapshot, live);
+
+    expect(latest[0]?.key).toBe(target.key);
+    expect(latest[0]?.group).toBe('rare');
+    expect(latest).toHaveLength(VISIBLE_PER_GROUP);
   });
 
   it('adds live counts without changing ranks or group membership', () => {

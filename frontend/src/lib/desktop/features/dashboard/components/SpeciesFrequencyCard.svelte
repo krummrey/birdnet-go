@@ -2,8 +2,11 @@
 SpeciesFrequencyCard.svelte - Species frequency over the rolling 30-day window
 
 Shows three equal-width columns (very frequent, rather rare, rare). The rare
-column contains the twelve species with the newest effective last-seen time
-from the complete rare group; the snapshot itself is never capped.
+column contains the configured number of species (twelve by default) with the
+newest effective last-seen time from the complete rare group; the snapshot
+itself is never capped. On the half-width dashboard the card instead shows the
+configured number of newest species across all groups as one list, each with its
+group label.
 
 Data source: /api/v2/analytics/species/summary with an explicit inclusive
 30-day window and no limit or extra filters. The component owns the snapshot
@@ -16,6 +19,8 @@ Props:
 - liveCounts?: live count increments for species already in the snapshot
 - refreshToken?: bumps when an SSE detection names a species outside the snapshot
 - showThumbnails?: whether to render species thumbnails
+- layoutWidth?: 'full' (three columns) or 'half' (one newest-first list)
+- visibleCount?: species shown per group in full width and overall in half width
 - onSnapshotMembershipChange: required; reports all snapshot species keys
 -->
 <script lang="ts">
@@ -33,6 +38,10 @@ Props:
   import { localizeSpeciesName } from '$lib/utils/speciesDisplay';
   import { loggers } from '$lib/utils/logger';
   import {
+    DEFAULT_SPECIES_FREQUENCY_VISIBLE_COUNT,
+    SPECIES_FREQUENCY_VISIBLE_COUNTS,
+  } from '$lib/stores/settings';
+  import {
     REFRESH_INTERVAL_MS,
     VISIBLE_PER_GROUP,
     applyLiveCountOffsets,
@@ -41,6 +50,7 @@ Props:
     formatCompactRelativeTime,
     getEffectiveLastSeenMs,
     getRollingWindowDates,
+    selectLatestSpecies,
     selectVisibleGroups,
     type FrequencyGroup,
     type FrequencyMember,
@@ -61,6 +71,8 @@ Props:
     liveCounts?: ReadonlyMap<string, number>;
     refreshToken?: number;
     showThumbnails?: boolean;
+    layoutWidth?: 'full' | 'half';
+    visibleCount?: number;
     onSnapshotMembershipChange: (_membership: ReadonlySet<string>) => void;
   }
 
@@ -70,8 +82,18 @@ Props:
     liveCounts = new Map<string, number>(),
     refreshToken = 0,
     showThumbnails = true,
+    layoutWidth = 'full',
+    visibleCount = VISIBLE_PER_GROUP,
     onSnapshotMembershipChange,
   }: Props = $props();
+
+  // Backend configs may carry 0 (the stored "use the default") or a value from
+  // an older file; only the selectable counts are ever rendered.
+  const resolvedVisibleCount: number = $derived(
+    SPECIES_FREQUENCY_VISIBLE_COUNTS.some(count => count === visibleCount)
+      ? visibleCount
+      : DEFAULT_SPECIES_FREQUENCY_VISIBLE_COUNT
+  );
 
   const RELATIVE_TICK_MS = 1000;
   const WINDOW_DAYS = 30;
@@ -122,7 +144,23 @@ Props:
   let liveRefreshPending = false;
 
   const groups: VisibleGroups | null = $derived(
-    snapshot ? selectVisibleGroups(applyLiveCountOffsets(snapshot, liveCounts), liveLastSeen) : null
+    snapshot
+      ? selectVisibleGroups(
+          applyLiveCountOffsets(snapshot, liveCounts),
+          liveLastSeen,
+          resolvedVisibleCount
+        )
+      : null
+  );
+  // Half-width layout: the newest species across every group, newest first.
+  const latestMembers: FrequencyMember[] = $derived(
+    snapshot && layoutWidth === 'half'
+      ? selectLatestSpecies(
+          applyLiveCountOffsets(snapshot, liveCounts),
+          liveLastSeen,
+          resolvedVisibleCount
+        )
+      : []
   );
   const isEmpty = $derived(snapshot !== null && snapshot.members.length === 0);
   const isInitialLoading = $derived(loading && snapshot === null);
@@ -159,13 +197,17 @@ Props:
   // Resting cards keep the shared grey surface with no border. A live tier
   // replaces the surface with its palette tone and pairs it with the matching
   // text colour; the class transition makes each step fade in softly.
-  function memberCardClass(tier: LiveTier | null): string {
+  function memberCardClass(tier: LiveTier | null, group?: FrequencyGroup): string {
     const base =
       'relative flex min-w-0 items-center gap-2 rounded-lg p-1.5 transition-colors duration-1000 ease-out motion-reduce:transition-none';
-    if (tier === null) return `${base} bg-[var(--color-base-200)]`;
+    // Half-width rows carry their group so the scoped palette overrides below
+    // can recolour the shared tier classes. The full-width columns pass no
+    // group and keep the mirrored blue palette untouched.
+    const groupClass = group === undefined ? '' : ` species-live-group-${group}`;
+    if (tier === null) return `${base}${groupClass} bg-[var(--color-base-200)]`;
     const textClass =
       tier >= LIVE_DARK_TEXT_TIER ? 'species-live-text-dark' : 'species-live-text-light';
-    return `${base} species-live-tier-${tier} ${textClass}`;
+    return `${base} species-live-tier-${tier}${groupClass} ${textClass}`;
   }
 
   function isStale(controller: AbortController): boolean {
@@ -374,18 +416,59 @@ Props:
   </div>
 {/snippet}
 
+{#snippet memberRow(member: FrequencyMember, showGroup: boolean)}
+  {#if showThumbnails}
+    <img
+      src={thumbnailUrl(member)}
+      alt=""
+      loading="lazy"
+      onerror={handleBirdImageError}
+      class="size-8 shrink-0 rounded object-cover"
+    />
+  {/if}
+  <div class="min-w-0 flex-1">
+    <div class="flex min-w-0 items-center justify-between gap-1.5">
+      <span
+        class="min-w-0 truncate text-base font-medium leading-tight"
+        title={member.scientificName}
+      >
+        {displayName(member)}
+      </span>
+      <time
+        class="species-live-time shrink-0 text-right text-xs"
+        datetime={effectiveDateTime(member)}
+      >
+        {relativeTime(member)}
+      </time>
+    </div>
+    {#if showGroup}
+      <span class="mt-0.5 block truncate text-xs" data-frequency-group={member.group}>
+        {t(groupTitleKey(member.group))}
+      </span>
+    {/if}
+  </div>
+{/snippet}
+
 <Card padding={false} header={cardHeader}>
   {#if isInitialLoading}
-    <div class="grid grid-cols-3 gap-x-6 gap-y-3 px-6 pb-4" aria-busy="true">
-      {#each ['veryFrequent', 'ratherRare', 'rare'] as group (group)}
-        <section class="min-w-0 space-y-2">
-          <Skeleton className="h-4 w-24" />
-          {#each Array.from({ length: VISIBLE_PER_GROUP }) as _, index (index)}
-            <Skeleton className="h-10 w-full rounded-md" />
-          {/each}
-        </section>
-      {/each}
-    </div>
+    {#if layoutWidth === 'half'}
+      <div class="space-y-2 px-6 pb-4" aria-busy="true">
+        {#each Array.from({ length: resolvedVisibleCount }) as _, index (index)}
+          <Skeleton className="h-10 w-full rounded-md" />
+        {/each}
+      </div>
+    {:else}
+      <div class="grid grid-cols-3 gap-x-6 gap-y-3 px-6 pb-4" aria-busy="true">
+        {#each ['veryFrequent', 'ratherRare', 'rare'] as group (group)}
+          <section class="min-w-0 space-y-2">
+            <Skeleton className="h-4 w-24" />
+            {#each Array.from({ length: resolvedVisibleCount }) as _, index (index)}
+              <Skeleton className="h-10 w-full rounded-md" />
+            {/each}
+          </section>
+        {/each}
+      </div>
+    {/if}
   {:else if error && snapshot === null}
     <div class="px-6 pb-4">
       <ErrorAlert
@@ -418,55 +501,47 @@ Props:
         />
       {/if}
 
-      <div class="species-frequency-live grid grid-cols-3 gap-x-6 gap-y-3">
-        {#each columns as column (column.group)}
-          <section class="min-w-0" aria-labelledby={`species-frequency-${column.group}`}>
-            <h4
-              id={`species-frequency-${column.group}`}
-              class="mb-2 truncate text-sm font-semibold"
+      {#if layoutWidth === 'half'}
+        <ul class="species-frequency-live species-frequency-half space-y-1.5">
+          {#each latestMembers as member, index (member.key)}
+            {@const liveTier = liveTierFor(getLiveAge(member.key))}
+            <li
+              class={memberCardClass(liveTier, member.group)}
+              data-live-tier={liveTier}
+              style:z-index={latestMembers.length - index}
+              animate:flipCard
             >
-              {t(groupTitleKey(column.group))}
-            </h4>
-            <ul class="space-y-1.5">
-              {#each column.members as member, index (member.key)}
-                {@const liveTier = liveTierFor(getLiveAge(member.key))}
-                <li
-                  class={memberCardClass(liveTier)}
-                  data-live-tier={liveTier}
-                  style:z-index={column.members.length - index}
-                  animate:flipCard
-                >
-                  {#if showThumbnails}
-                    <img
-                      src={thumbnailUrl(member)}
-                      alt=""
-                      loading="lazy"
-                      onerror={handleBirdImageError}
-                      class="size-8 shrink-0 rounded object-cover"
-                    />
-                  {/if}
-                  <div class="min-w-0 flex-1">
-                    <div class="flex min-w-0 items-center justify-between gap-1.5">
-                      <span
-                        class="min-w-0 truncate text-base font-medium leading-tight"
-                        title={member.scientificName}
-                      >
-                        {displayName(member)}
-                      </span>
-                      <time
-                        class="species-live-time shrink-0 text-right text-xs"
-                        datetime={effectiveDateTime(member)}
-                      >
-                        {relativeTime(member)}
-                      </time>
-                    </div>
-                  </div>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/each}
-      </div>
+              {@render memberRow(member, true)}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <div class="species-frequency-live grid grid-cols-3 gap-x-6 gap-y-3">
+          {#each columns as column (column.group)}
+            <section class="min-w-0" aria-labelledby={`species-frequency-${column.group}`}>
+              <h4
+                id={`species-frequency-${column.group}`}
+                class="mb-2 truncate text-sm font-semibold"
+              >
+                {t(groupTitleKey(column.group))}
+              </h4>
+              <ul class="space-y-1.5">
+                {#each column.members as member, index (member.key)}
+                  {@const liveTier = liveTierFor(getLiveAge(member.key))}
+                  <li
+                    class={memberCardClass(liveTier)}
+                    data-live-tier={liveTier}
+                    style:z-index={column.members.length - index}
+                    animate:flipCard
+                  >
+                    {@render memberRow(member, false)}
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/each}
+        </div>
+      {/if}
     </div>
   {/if}
 </Card>
@@ -497,6 +572,44 @@ Props:
     --heatmap-color-7: #60a5fa;
     --heatmap-color-8: #93c5fd;
     --heatmap-color-9: #bfdbfe;
+  }
+
+  /* Half-width group palettes. Each row keeps the shared tier classes and text
+     colours above; only the resolved --heatmap-color-* steps change with the
+     row's frequency group. Scoped to .species-frequency-half, so the
+     full-width three-column view keeps the blue palette unchanged. The ochre
+     and burgundy ramps mirror the blue ramp's lightness steps in both themes:
+     fresh detections stay high-contrast and fade towards the resting surface. */
+  .species-frequency-half .species-live-group-ratherRare {
+    --heatmap-color-2: #f2e8d0;
+    --heatmap-color-3: #e6d1a0;
+    --heatmap-color-7: #a36b0a;
+    --heatmap-color-8: #865a0f;
+    --heatmap-color-9: #5b3b0b;
+  }
+
+  :global([data-theme='dark']) .species-frequency-half .species-live-group-ratherRare {
+    --heatmap-color-2: #8a5915;
+    --heatmap-color-3: #a06d1a;
+    --heatmap-color-7: #debd7c;
+    --heatmap-color-8: #e8d5a8;
+    --heatmap-color-9: #f1e7cc;
+  }
+
+  .species-frequency-half .species-live-group-rare {
+    --heatmap-color-2: #efd3db;
+    --heatmap-color-3: #e0a6b8;
+    --heatmap-color-7: #9e2046;
+    --heatmap-color-8: #7d183a;
+    --heatmap-color-9: #56102a;
+  }
+
+  :global([data-theme='dark']) .species-frequency-half .species-live-group-rare {
+    --heatmap-color-2: #851941;
+    --heatmap-color-3: #9b2049;
+    --heatmap-color-7: #d8829a;
+    --heatmap-color-8: #e3acbb;
+    --heatmap-color-9: #eecfd7;
   }
 
   .species-live-tier-0 {

@@ -934,7 +934,11 @@
         "daysOnly": "{days} d.",
         "daysAndHours": "{days} d. {hours} hod."
       },
-      "timeUnknown": "Čas neznámý"
+      "timeUnknown": "Čas neznámý",
+      "visibleCount": {
+        "label": "Druhy na sloupec",
+        "helpText": "V poloviční šířce se stejný počet druhů zobrazí jako jeden seznam, nejnovější první."
+      }
     }
   },
   "detections": {

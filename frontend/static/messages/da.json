@@ -934,7 +934,11 @@
         "daysOnly": "{days} d.",
         "daysAndHours": "{days} d. {hours} t"
       },
-      "timeUnknown": "Tid ukendt"
+      "timeUnknown": "Tid ukendt",
+      "visibleCount": {
+        "label": "Arter pr. kolonne",
+        "helpText": "I halv bredde vises det samme antal arter som én liste med de nyeste først."
+      }
     }
   },
   "detections": {

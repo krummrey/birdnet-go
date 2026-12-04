@@ -30,9 +30,11 @@ describe('dashboard element widths', () => {
     expect(getEffectiveWidth(element(TYPE_LIVE_SPECTROGRAM, WIDTH_HALF))).toBe(
       EFFECTIVE_WIDTH_FULL
     );
-    expect(getEffectiveWidth(element(TYPE_SPECIES_FREQUENCY, WIDTH_HALF))).toBe(
-      EFFECTIVE_WIDTH_FULL
-    );
+  });
+
+  it('lets species-frequency use half width', () => {
+    expect(getEffectiveWidth(element(TYPE_SPECIES_FREQUENCY, WIDTH_HALF))).toBe('half');
+    expect(getResponsiveGridSpanClass(element(TYPE_SPECIES_FREQUENCY, WIDTH_HALF))).toBe(SPAN_HALF);
   });
 
   it('returns responsive span classes for mobile and wider dashboard grids', () => {
