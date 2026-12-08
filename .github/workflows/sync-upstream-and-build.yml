@@ -102,7 +102,7 @@ jobs:
         run: go test -race ./internal/conf/...
 
   build:
-    name: Build image and deploy
+    name: Build image
     needs: [sync, frontend-tests, go-tests]
     if: >-
       !cancelled() &&
@@ -136,13 +136,7 @@ jobs:
           echo "Waiting for image build run $run_id"
           gh run watch "$run_id" --repo "$repo" --exit-status
 
-      - name: Deploy on the Raspberry Pi
-        # DEPLOY_PI is a repository variable: set it to true only after the Pi
-        # secrets and PI_COMPOSE_DIR are configured.
-        if: vars.DEPLOY_PI == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh workflow run deploy-pi.yml \
-            --repo "${{ github.repository }}" \
-            --ref species-frequency-design
+          # The Raspberry Pi runs a systemd timer that pulls :dev every
+          # 15 minutes and restarts BirdNET-Go only when the image changed.
+          # A GitHub runner cannot reach birdnetpi.local, so the Pi pulls
+          # instead of being deployed to over SSH.
