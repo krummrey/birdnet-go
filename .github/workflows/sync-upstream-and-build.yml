@@ -134,6 +134,25 @@ jobs:
           fi
           test -n "$run_id"
           echo "Waiting for image build run $run_id"
+
+          # The dispatch response lists the run immediately, but GitHub can take
+          # a moment to register its jobs. gh run watch reads the jobs endpoint
+          # at once and fails with HTTP 404 while that registration is pending,
+          # which previously failed this job even though the image build ran.
+          # Poll the endpoint until it answers before watching the run.
+          jobs_url="repos/$repo/actions/runs/$run_id/jobs?per_page=1"
+          for attempt in $(seq 1 24); do
+            job_count=$(gh api "$jobs_url" --jq '.jobs | length' 2>/dev/null) || job_count=0
+            if [ "$job_count" -gt 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 24 ]; then
+              echo "::error::Image build run $run_id has no readable jobs after 120 s."
+              exit 1
+            fi
+            sleep 5
+          done
+
           gh run watch "$run_id" --repo "$repo" --exit-status
 
           # The Raspberry Pi runs a systemd timer that pulls :dev every
