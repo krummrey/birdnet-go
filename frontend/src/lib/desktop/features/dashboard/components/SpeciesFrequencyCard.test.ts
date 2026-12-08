@@ -236,6 +236,32 @@ describe('SpeciesFrequencyCard', () => {
     }
   });
 
+  it('opens the species image popup and links the thumbnail to the detections', async () => {
+    fetchMock.mockResolvedValue(response(makeRows(3)));
+    renderCard({ showThumbnails: true });
+
+    await screen.findByText('Rank 1');
+
+    const row = screen.getByText('Rank 1').closest('li');
+    const trigger = row?.querySelector('a');
+    expect(trigger).not.toBeNull();
+
+    // Same detection-list target as the daily-activity species rows.
+    const href = trigger?.getAttribute('href');
+    expect(href).toContain('/ui/detections?');
+    expect(href).toContain('queryType=species');
+    expect(href).toContain('species=Species+001');
+    expect(href).toContain(`date=${TODAY}`);
+
+    // The popup enlarges the same original image the row thumbnail uses.
+    if (trigger) await fireEvent.mouseEnter(trigger);
+    const popup = await screen.findByRole('tooltip');
+    const popupImage = popup.querySelector('img');
+    expect(popupImage?.getAttribute('src')).toContain(
+      `/api/v2/media/species-image?name=${encodeURIComponent('Species 001')}`
+    );
+  });
+
   it('tints a live-detected species by age and returns to the resting surface after 120 s', async () => {
     fetchMock.mockResolvedValue(response(makeRows(30)));
     const { rerender } = renderCard();

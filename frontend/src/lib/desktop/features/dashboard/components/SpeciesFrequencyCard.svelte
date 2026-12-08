@@ -32,8 +32,9 @@ Props:
   import ErrorAlert from '$lib/desktop/components/ui/ErrorAlert.svelte';
   import Skeleton from '$lib/desktop/components/ui/Skeleton.svelte';
   import SkeletonStatus from '$lib/desktop/components/ui/SkeletonStatus.svelte';
-  import { handleBirdImageError } from '$lib/desktop/components/ui/image-utils';
+  import BirdThumbnailPopup from './BirdThumbnailPopup.svelte';
   import { t } from '$lib/i18n';
+  import { buildSpeciesDetectionUrl } from '$lib/utils/detectionUrls';
   import { buildAppUrl } from '$lib/utils/urlHelpers';
   import { localizeSpeciesName } from '$lib/utils/speciesDisplay';
   import { loggers } from '$lib/utils/logger';
@@ -337,6 +338,12 @@ Props:
         );
   }
 
+  // Same detection-list target as the daily-activity species rows: the species
+  // filter for today's date.
+  function detectionUrl(member: FrequencyMember): string {
+    return buildSpeciesDetectionUrl(member.scientificName, serverTodayDate);
+  }
+
   function relativeTime(member: FrequencyMember): string {
     const effectiveMs = getEffectiveLastSeenMs(member, liveLastSeen);
     const relative = formatCompactRelativeTime(nowMs, effectiveMs);
@@ -418,12 +425,12 @@ Props:
 
 {#snippet memberRow(member: FrequencyMember, showGroup: boolean)}
   {#if showThumbnails}
-    <img
-      src={thumbnailUrl(member)}
-      alt=""
-      loading="lazy"
-      onerror={handleBirdImageError}
-      class="size-8 shrink-0 rounded object-cover"
+    <BirdThumbnailPopup
+      thumbnailUrl={thumbnailUrl(member)}
+      commonName={member.commonName}
+      scientificName={member.scientificName}
+      detectionUrl={detectionUrl(member)}
+      className="shrink-0"
     />
   {/if}
   <div class="min-w-0 flex-1">
