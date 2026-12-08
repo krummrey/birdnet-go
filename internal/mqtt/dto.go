@@ -111,12 +111,18 @@ func NewMQTTEventDTO(r *detection.Result) *MQTTEventDTO {
 // proxy URL would be unusable. An absent URL means no image is known, which is a
 // truthful signal a subscriber can act on.
 func (dto *MQTTEventDTO) SetBirdImage(img *imageprovider.BirdImage) {
-	if img == nil || img.URL == "" {
+	if img == nil {
+		return
+	}
+	// A local provider's file:// URL is unreadable to subscribers and would
+	// disclose the server's filesystem layout, so only public URLs are published.
+	imageURL := imageprovider.PublicImageURL(img.URL)
+	if imageURL == "" {
 		return
 	}
 
 	dto.BirdImage = &BirdImageDTO{
-		URL:            img.URL,
+		URL:            imageURL,
 		ScientificName: img.ScientificName,
 		LicenseName:    img.LicenseName,
 		LicenseURL:     img.LicenseURL,

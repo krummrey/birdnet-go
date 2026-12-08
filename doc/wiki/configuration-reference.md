@@ -240,8 +240,9 @@ RealtimeSettings contains all settings related to realtime processing.
 | `realtime.dashboard.thumbnails.debug` | boolean | true to enable debug mode |
 | `realtime.dashboard.thumbnails.summary` | boolean | show thumbnails on summary table |
 | `realtime.dashboard.thumbnails.recent` | boolean | show thumbnails on recent table |
-| `realtime.dashboard.thumbnails.imageprovider` | string | preferred image provider: "auto", "wikimedia", "avicommons" |
+| `realtime.dashboard.thumbnails.imageprovider` | string | preferred image provider: "auto", "wikimedia", "avicommons", "fugleramme" |
 | `realtime.dashboard.thumbnails.fallbackpolicy` | string | fallback policy: "none", "all" - try all available providers if preferred fails |
+| `realtime.dashboard.thumbnails.fugleramme_thumbs_dir` | string | FuglerammeThumbsDir is the directory containing the Fugleramme thumbnails and their index.json. An empty value uses DefaultFuglerammeThumbsDir. |
 | `realtime.dashboard.summarylimit` | integer | limit for the number of species shown in the summary table |
 | `realtime.dashboard.locale` | string | UI locale setting |
 | `realtime.dashboard.spectrogram.mode` | string | Generation mode: "auto" (default), "prerender", "user-requested" |

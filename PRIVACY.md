@@ -52,6 +52,13 @@ BirdNET-Go follows **Privacy by Design** principles:
 - **Purpose**: Display bird photos in the web dashboard
 - **Privacy**: Read-only requests, no personal data transmitted
 
+**Local Fugleramme Thumbnails** (optional):
+
+- **Fugleramme**: Reads pre-generated bird thumbnails from a local directory
+- **Data sent**: None at runtime; the provider only reads local files
+- **Purpose**: Display bird photos in the web dashboard without an image-service request
+- **Setup**: Generate the thumbnails separately with the bundled script; artwork is CC BY-SA 4.0 and attribution is read from the local `index.json`
+
 ### Optional External Integrations (Require User Configuration)
 
 **BirdWeather Integration** (disabled by default):
@@ -197,6 +204,12 @@ BirdNET-Go uses a **unique System ID** for correlating error reports:
 - **AviCommons**: University of Arizona servers
 - **Data flow**: Inbound only (bird photos)
 - **Encryption**: HTTPS
+
+**Local Fugleramme Thumbnails** (optional):
+
+- **Service**: Local files only; no external image service is contacted at runtime
+- **Data flow**: None (the configured thumbnail directory is read from disk)
+- **Setup**: The thumbnails are created separately with the bundled script
 
 ### User-Configured Integrations
 

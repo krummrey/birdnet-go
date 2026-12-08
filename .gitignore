@@ -71,6 +71,10 @@ REFACTOR_CHANGELOG.md
 __pycache__/
 *.pyc
 
+# Generated Fugleramme thumbnails (scripts/fugleramme-thumbs.py). Derived
+# artwork, about 130 MB, regenerated on demand; never commit it.
+data/fugleramme-thumbs/
+
 # Release-notes drafts are transient working files (deleted after each release);
 # they must never be committed. See the drafting-release-changelog skill.
 RELEASE_NOTES_DRAFT.md

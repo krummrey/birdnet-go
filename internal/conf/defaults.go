@@ -194,6 +194,7 @@ func setDefaultConfig() {
 	viper.SetDefault("realtime.dashboard.thumbnails.recent", true)
 	viper.SetDefault("realtime.dashboard.thumbnails.imageprovider", "avicommons")
 	viper.SetDefault("realtime.dashboard.thumbnails.fallbackpolicy", "none")
+	viper.SetDefault("realtime.dashboard.thumbnails.fugleramme_thumbs_dir", DefaultFuglerammeThumbsDir)
 	viper.SetDefault("realtime.dashboard.summarylimit", 30)
 	viper.SetDefault("realtime.dashboard.locale", "en")                                   // Default UI locale
 	viper.SetDefault("realtime.dashboard.temperatureunit", "celsius")                     // Temperature display unit: "celsius" or "fahrenheit"

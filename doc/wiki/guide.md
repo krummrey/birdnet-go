@@ -236,6 +236,9 @@ realtime:
       debug: false # Enable debug mode for thumbnails
       summary: true # Show thumbnails on summary table
       recent: true # Show thumbnails on recent table
+      imageprovider: avicommons # auto, wikimedia, avicommons, or fugleramme
+      fallbackpolicy: none # none or all
+      fugleramme_thumbs_dir: data/fugleramme-thumbs # Local Fugleramme thumbnail directory
     summarylimit: 20 # Limit for the number of species shown in the summary table
 
   # Dynamic threshold adjustment
@@ -1368,6 +1371,20 @@ BirdNET-Go includes a web dashboard that provides visualization and management c
 - Optional thumbnails for visual identification
 - Configurable display limits
 - Images are automatically cached in the background to improve loading performance.
+
+### Species Images
+
+Species thumbnails can come from Wikimedia Commons, AviCommons, or a local
+Fugleramme thumbnail directory. Select the preferred source with
+`realtime.dashboard.thumbnails.imageprovider` (`auto`, `wikimedia`, `avicommons`,
+or `fugleramme`); `fallbackpolicy: all` lets the existing fallback providers try
+when the preferred one has no image.
+
+The Fugleramme provider reads pre-generated `<scientific-name>.webp` files and
+their attribution from `index.json` in
+`realtime.dashboard.thumbnails.fugleramme_thumbs_dir` (default
+`data/fugleramme-thumbs`). It makes no network requests at runtime. See the
+repository README for the thumbnail generation command and licensing details.
 
 ### Remote Internet Access
 

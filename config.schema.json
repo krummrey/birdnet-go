@@ -759,6 +759,10 @@
         "grid": {
           "$ref": "#/$defs/DetectionsGridConfig",
           "description": "config for detections grid element"
+        },
+        "speciesfrequency": {
+          "$ref": "#/$defs/SpeciesFrequencyConfig",
+          "description": "config for species frequency element"
         }
       },
       "additionalProperties": false,
@@ -2615,6 +2619,17 @@
       "type": "object",
       "description": "SpeciesConfig represents configuration for a specific species"
     },
+    "SpeciesFrequencyConfig": {
+      "properties": {
+        "visiblecount": {
+          "type": "integer",
+          "description": "species shown per group in full width and overall in half width: 6, 8 or 12; 0 means the default"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "SpeciesFrequencyConfig holds configuration for the species-frequency dashboard element."
+    },
     "SpeciesSettings": {
       "properties": {
         "include": {
@@ -2801,11 +2816,15 @@
         },
         "imageprovider": {
           "type": "string",
-          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\""
+          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\", \"fugleramme\""
         },
         "fallbackpolicy": {
           "type": "string",
           "description": "fallback policy: \"none\", \"all\" - try all available providers if preferred fails"
+        },
+        "fugleramme_thumbs_dir": {
+          "type": "string",
+          "description": "FuglerammeThumbsDir is the directory containing the Fugleramme thumbnails\nand their index.json. An empty value uses DefaultFuglerammeThumbsDir."
         }
       },
       "additionalProperties": false,

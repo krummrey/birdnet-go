@@ -156,12 +156,20 @@ func (a *AudioSettings) HasFfmpegVersion() bool {
 	return a.FfmpegVersion != "" && a.FfmpegMajor > 0
 }
 
+// DefaultFuglerammeThumbsDir is the default directory holding the Fugleramme
+// thumbnails and the index.json that describes their attribution.
+const DefaultFuglerammeThumbsDir = "data/fugleramme-thumbs"
+
 type Thumbnails struct {
 	Debug          bool   `yaml:"debug" json:"debug"`                   // true to enable debug mode
 	Summary        bool   `yaml:"summary" json:"summary"`               // show thumbnails on summary table
 	Recent         bool   `yaml:"recent" json:"recent"`                 // show thumbnails on recent table
-	ImageProvider  string `yaml:"imageprovider" json:"imageProvider"`   // preferred image provider: "auto", "wikimedia", "avicommons"
+	ImageProvider  string `yaml:"imageprovider" json:"imageProvider"`   // preferred image provider: "auto", "wikimedia", "avicommons", "fugleramme"
 	FallbackPolicy string `yaml:"fallbackpolicy" json:"fallbackPolicy"` // fallback policy: "none", "all" - try all available providers if preferred fails
+
+	// FuglerammeThumbsDir is the directory containing the Fugleramme thumbnails
+	// and their index.json. An empty value uses DefaultFuglerammeThumbsDir.
+	FuglerammeThumbsDir string `yaml:"fugleramme_thumbs_dir" mapstructure:"fugleramme_thumbs_dir" json:"fuglerammeThumbsDir"`
 }
 
 // Temperature unit constants for display preference

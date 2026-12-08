@@ -301,7 +301,9 @@ func (a *MqttAction) Execute(ctx context.Context, data any) error {
 	// Assistant, a dashboard, an automation forwarding the image to a phone) may be
 	// off the LAN entirely, so a media-proxy URL is unusable there for the same
 	// reason it is unusable in a notification embed. Tracked separately along with
-	// the notification case.
+	// the notification case. A local provider (fugleramme) has no public address,
+	// and its file:// URL would leak the install path, so it is dropped.
+	birdImage.URL = imageprovider.PublicImageURL(birdImage.URL)
 
 	// Get detection ID from shared context (set by DatabaseAction, which runs before this action is enqueued)
 	var detectionID uint

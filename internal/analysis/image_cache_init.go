@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"strings"
 	"time"
 
 	"github.com/tphakala/birdnet-go/internal/api"
@@ -12,9 +13,9 @@ import (
 )
 
 // initBirdImageCache sets up image providers and selects a default cache for
-// bird thumbnails. It registers wikimedia and avicommons providers into the
-// global registry, picks the preferred (or best available) provider, and
-// kicks off a background warm-up for species not yet cached.
+// bird thumbnails. It registers the wikimedia, avicommons and fugleramme
+// providers into the global registry, picks the preferred (or best available)
+// provider, and kicks off a background warm-up for species not yet cached.
 // Returns nil if no provider could be initialized.
 func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics *observability.Metrics) *imageprovider.BirdImageCache {
 	log := GetLogger()
@@ -60,8 +61,9 @@ func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics
 	return defaultCache
 }
 
-// registerImageProviders registers wikimedia and avicommons image providers into the registry.
-// Failures are logged but don't prevent other providers from registering.
+// registerImageProviders registers wikimedia, avicommons and fugleramme image
+// providers into the registry. Failures are logged but don't prevent other
+// providers from registering.
 func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProviderRegistry, ds datastore.Interface, metrics *observability.Metrics) {
 	if _, err := registry.GetOrRegister("wikimedia", func() (*imageprovider.BirdImageCache, error) {
 		return imageprovider.CreateDefaultCache(metrics, ds)
@@ -74,11 +76,21 @@ func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProv
 	}); err != nil {
 		log.Error("failed to register avicommons provider", logger.Error(err))
 	}
+
+	if _, err := registry.GetOrRegister("fugleramme", func() (*imageprovider.BirdImageCache, error) {
+		return imageprovider.CreateFuglerammeCache(metrics, ds)
+	}); err != nil {
+		log.Error("failed to register fugleramme provider", logger.Error(err))
+	}
 }
 
 // selectImageProvider picks the default image provider based on the preferred setting.
 // Falls back to avicommons, then any available provider.
 func selectImageProvider(log logger.Logger, registry *imageprovider.ImageProviderRegistry, preferred string) *imageprovider.BirdImageCache {
+	// The value comes from a hand-edited config file, so tolerate case and
+	// surrounding spaces instead of silently falling back.
+	preferred = strings.ToLower(strings.TrimSpace(preferred))
+
 	// Try preferred provider.
 	if preferred != "" && preferred != "auto" {
 		if cache, ok := registry.GetCache(preferred); ok {

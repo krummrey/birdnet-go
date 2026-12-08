@@ -7,8 +7,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,8 +42,11 @@ const (
 	imageDownloadBlockDuration = circuitBreakerUserAgentDuration
 )
 
+// webpExtension is the file extension used by WebP images.
+const webpExtension = ".webp"
+
 // knownExtensions lists the file extensions tried when looking up cached images.
-var knownExtensions = []string{".jpg", ".png", ".gif", ".webp", ".svg"}
+var knownExtensions = []string{".jpg", ".png", ".gif", webpExtension, ".svg"}
 
 // isSafeIP reports whether ip is safe to connect to (not loopback, private, link-local, or unspecified).
 func isSafeIP(ip net.IP) bool {
@@ -261,7 +266,7 @@ func extensionFromContentType(contentType string) string {
 	case strings.Contains(contentType, "image/gif"):
 		return ".gif"
 	case strings.Contains(contentType, "image/webp"):
-		return ".webp"
+		return webpExtension
 	case strings.Contains(contentType, "image/svg"):
 		return ".svg"
 	default:
@@ -406,7 +411,7 @@ func contentTypeFromExtension(ext string) string {
 		return "image/png"
 	case ".gif":
 		return "image/gif"
-	case ".webp":
+	case webpExtension:
 		return "image/webp"
 	case ".svg":
 		return "image/svg+xml"
@@ -419,6 +424,71 @@ func contentTypeFromExtension(ext string) string {
 type downloadResult struct {
 	path        string
 	contentType string
+}
+
+// localImagePath returns the filesystem path for a file:// image URL. Only
+// extensions the file cache knows how to serve are accepted, so a file URL
+// cannot turn the cache into a reader for arbitrary files.
+func localImagePath(imageURL string) (string, bool) {
+	parsed, err := url.Parse(imageURL)
+	if err != nil || parsed.Scheme != "file" || parsed.Host != "" {
+		return "", false
+	}
+
+	path := filepath.FromSlash(parsed.Path)
+	// A file URL always carries an absolute path with a leading slash, even on
+	// Windows ("file:///C:/..."): strip it again before opening the file. A UNC
+	// path ("\\\\server\\share") already begins with two separators and is exactly
+	// what is wanted, so only strip when Go does not recognise a volume.
+	if os.PathSeparator == '\\' && filepath.VolumeName(path) == "" {
+		path = strings.TrimPrefix(path, string(os.PathSeparator))
+	}
+	if path == "" || !slices.Contains(knownExtensions, strings.ToLower(filepath.Ext(path))) {
+		return "", false
+	}
+	return path, true
+}
+
+// readBounded reads at most maxImageSize bytes from r and rejects anything
+// larger, so neither a local file nor an HTTP body can exhaust memory. what
+// names the source in the error.
+func readBounded(r io.Reader, what string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxImageSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read %s: %w", what, err)
+	}
+	if len(data) > maxImageSize {
+		return nil, fmt.Errorf("image exceeds maximum size of %d bytes", maxImageSize)
+	}
+	return data, nil
+}
+
+// readLocalImage reads a local image with the same size bound as an HTTP
+// download, so a misconfigured file cannot exhaust memory.
+func readLocalImage(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open local image: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+
+	return readBounded(file, "local image")
+}
+
+// PublicImageURL returns raw when it is an http(s) URL that consumers outside
+// this server (notifications, webhooks, MQTT subscribers) can fetch, and an
+// empty string otherwise. Local providers use file:// URLs, which only this
+// server can read; publishing one would both break the image and disclose the
+// server's filesystem layout and user name.
+func PublicImageURL(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
+		return raw
+	}
+	return ""
 }
 
 // DownloadAndStore fetches image bytes from imageURL, stores to disk, deduplicating concurrent requests.
@@ -434,6 +504,20 @@ func (fc *ImageFileCache) DownloadAndStore(ctx context.Context, provider, scient
 	key := provider + "/" + normalizeSpeciesName(scientificName)
 
 	result, err, _ := fc.sfGroup.Do(key, func() (any, error) {
+		// Local providers (fugleramme) use file:// URLs so their thumbnails are
+		// copied through the same cache and proxy path as downloaded images.
+		if localPath, ok := localImagePath(imageURL); ok {
+			data, readErr := readLocalImage(localPath)
+			if readErr != nil {
+				return nil, readErr
+			}
+			path, ct, storeErr := fc.Store(provider, scientificName, data, imageURL, "")
+			if storeErr != nil {
+				return nil, storeErr
+			}
+			return &downloadResult{path: path, contentType: ct}, nil
+		}
+
 		// A refused host stays refused for the cooldown. Checked before anything
 		// else so a blanket rejection costs neither a request nor a semaphore slot.
 		if deadline, open := fc.downloadBlockedUntil(provider); open {
@@ -480,13 +564,9 @@ func (fc *ImageFileCache) DownloadAndStore(ctx context.Context, provider, scient
 		}
 
 		// Limit read size to prevent OOM from malicious or malformed responses.
-		limited := io.LimitReader(resp.Body, maxImageSize+1)
-		data, err := io.ReadAll(limited)
+		data, err := readBounded(resp.Body, "image body")
 		if err != nil {
-			return nil, fmt.Errorf("failed to read image body: %w", err)
-		}
-		if len(data) > maxImageSize {
-			return nil, fmt.Errorf("image exceeds maximum size of %d bytes", maxImageSize)
+			return nil, err
 		}
 
 		upstreamCT := resp.Header.Get("Content-Type")
