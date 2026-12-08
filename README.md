@@ -7,6 +7,27 @@
 > **Species Frequency**, neither of which is part of upstream. Everything else is
 > upstream BirdNET-Go.
 
+## Branch layout
+
+Each addition lives on its own branch on top of `upstream/main`, and one
+integration branch combines them:
+
+| Branch                     | Contents                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feat/species-frequency`   | The Species Frequency dashboard element and its bird thumbnail popup.                                                                               |
+| `feat/fugleramme-provider` | The local Fugleramme image provider.                                                                                                                |
+| `species-frequency-design` | Integration branch: `upstream/main`, both features and the fork's CI workflows. GitHub Actions tests it and builds the image the Raspberry Pi runs. |
+
+The feature branches contain only their own change, so each can be proposed to
+upstream separately. The integration branch is the only one that is built:
+
+- `.github/workflows/sync-upstream-and-build.yml` merges `upstream/main` into it,
+  runs the frontend and Go tests, and starts the image build.
+- `.github/workflows/docker-build.yml` publishes
+  `ghcr.io/krummrey/birdnet-go:dev` plus a tag with the full commit hash.
+- A systemd timer on the Raspberry Pi pulls `:dev` every 15 minutes and restarts
+  BirdNET-Go only when the image changed.
+
 ## Fugleramme species images
 
 The optional `fugleramme` image provider serves pre-generated Fugleramme Classic
@@ -82,8 +103,9 @@ or 12 species, selectable in the element settings.
 There are no new API endpoints, database changes, or SSE events: the element
 reads the existing species summary endpoint. It supports light and dark themes
 and is translated into all 16 UI languages. The implementation lives on the
-[`species-frequency-design`](https://github.com/krummrey/birdnet-go/tree/species-frequency-design)
-branch and is discussed in
+[`feat/species-frequency`](https://github.com/krummrey/birdnet-go/tree/feat/species-frequency)
+branch and is combined on `species-frequency-design` for the Raspberry Pi build.
+It is discussed in
 [birdnet-go#5342](https://github.com/tphakala/birdnet-go/discussions/5342).
 
 ---
