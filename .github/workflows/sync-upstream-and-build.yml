@@ -102,7 +102,7 @@ jobs:
         run: go test -race ./internal/conf/...
 
   build:
-    name: Trigger image build
+    name: Build image and deploy
     needs: [sync, frontend-tests, go-tests]
     if: >-
       !cancelled() &&
@@ -110,11 +110,39 @@ jobs:
       needs.frontend-tests.result == 'success' &&
       needs.go-tests.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Docker-Build im Fork starten
+      - name: Docker-Build im Fork starten und abwarten
+        id: image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh workflow run docker-build.yml \
+          set -euo pipefail
+          repo="${{ github.repository }}"
+
+          # gh prints the new run URL; parse its ID so the job waits for exactly
+          # this build. Fall back to the newest dispatch run if a gh version
+          # stops printing it.
+          url=$(gh workflow run docker-build.yml --repo "$repo" --ref species-frequency-design)
+          if [[ "$url" =~ /runs/([0-9]+)(\?.*)?$ ]]; then
+            run_id="${BASH_REMATCH[1]}"
+          else
+            sleep 5
+            run_id=$(gh run list --repo "$repo" --workflow docker-build.yml \
+              --branch species-frequency-design --event workflow_dispatch \
+              --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          test -n "$run_id"
+          echo "Waiting for image build run $run_id"
+          gh run watch "$run_id" --repo "$repo" --exit-status
+
+      - name: Deploy on the Raspberry Pi
+        # DEPLOY_PI is a repository variable: set it to true only after the Pi
+        # secrets and PI_COMPOSE_DIR are configured.
+        if: vars.DEPLOY_PI == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run deploy-pi.yml \
             --repo "${{ github.repository }}" \
             --ref species-frequency-design
