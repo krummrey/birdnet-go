@@ -40,8 +40,9 @@ or 12 species, selectable in the element settings.
 There are no new API endpoints, database changes, or SSE events: the element
 reads the existing species summary endpoint. It supports light and dark themes
 and is translated into all 16 UI languages. The implementation lives on the
-[`species-frequency-design`](https://github.com/krummrey/birdnet-go/tree/species-frequency-design)
-branch and is discussed in
+[`feat/species-frequency`](https://github.com/krummrey/birdnet-go/tree/feat/species-frequency)
+branch and is combined on `species-frequency-design` for the Raspberry Pi build.
+It is discussed in
 [birdnet-go#5342](https://github.com/tphakala/birdnet-go/discussions/5342).
 
 ---
