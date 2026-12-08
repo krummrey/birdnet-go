@@ -905,7 +905,40 @@
       "currentlyHearing": "Hörs just nu",
       "detectionsGrid": "Senaste detekteringar",
       "liveSpectrogram": "Live spektrogram",
-      "videoEmbed": "Videoinbäddning"
+      "videoEmbed": "Videoinbäddning",
+      "speciesFrequency": "Artfrekvens"
+    },
+    "speciesFrequency": {
+      "title": "Nyligen upptäckta fåglar",
+      "subtitle": "Sorterad efter observationer under senaste 30 dagarna",
+      "groups": {
+        "veryFrequent": "Vanliga",
+        "ratherRare": "Ibland",
+        "rare": "Sällsynta"
+      },
+      "loading": "Läser in artfrekvens...",
+      "empty": {
+        "title": "Inga arter de senaste 30 dagarna",
+        "description": "Inga detektioner registrerades under denna period."
+      },
+      "error": {
+        "title": "Det gick inte att läsa in artfrekvensen",
+        "message": "Artsammanställningen kunde inte läsas in. Försök igen."
+      },
+      "relative": {
+        "justNow": "just nu",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} tim.",
+        "hoursAndMinutes": "{hours} tim. {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} tim."
+      },
+      "timeUnknown": "Tid okänd",
+      "visibleCount": {
+        "label": "Arter per kolumn",
+        "helpText": "I halv bredd visas samma antal arter som en lista med de nyaste först."
+      }
     }
   },
   "detections": {

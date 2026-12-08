@@ -905,7 +905,40 @@
       "currentlyHearing": "Jelenleg hallható",
       "detectionsGrid": "Legutóbbi észlelések",
       "liveSpectrogram": "Élő spektrogram",
-      "videoEmbed": "Videó beágyazás"
+      "videoEmbed": "Videó beágyazás",
+      "speciesFrequency": "Fajgyakoriság"
+    },
+    "speciesFrequency": {
+      "title": "Gyorsan észlelve",
+      "subtitle": "30 napon belüli megfigyelések sorrendben",
+      "groups": {
+        "veryFrequent": "Gyakori",
+        "ratherRare": "Időnként",
+        "rare": "Ritka"
+      },
+      "loading": "Fajgyakoriság betöltése...",
+      "empty": {
+        "title": "Nincsenek fajok az elmúlt 30 napban",
+        "description": "Ebben az időszakban nem rögzítettek észlelést."
+      },
+      "error": {
+        "title": "Nem sikerült betölteni a fajgyakoriságot",
+        "message": "A fajösszesítőt nem sikerült betölteni. Próbálja újra."
+      },
+      "relative": {
+        "justNow": "éppen most",
+        "seconds": "{value} mp",
+        "minutes": "{value} perc",
+        "hoursOnly": "{hours} ó",
+        "hoursAndMinutes": "{hours} ó {minutes} perc",
+        "daysOnly": "{days} n",
+        "daysAndHours": "{days} n {hours} ó"
+      },
+      "timeUnknown": "Ismeretlen idő",
+      "visibleCount": {
+        "label": "Fajok oszloponként",
+        "helpText": "Fél szélességnél ugyanannyi faj jelenik meg egy listában, a legújabbakkal elöl."
+      }
     }
   },
   "detections": {

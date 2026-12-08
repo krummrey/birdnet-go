@@ -905,7 +905,40 @@
       "currentlyHearing": "Currently Hearing",
       "detectionsGrid": "Recent Detections",
       "liveSpectrogram": "Live Spectrogram",
-      "videoEmbed": "Video Embed"
+      "videoEmbed": "Video Embed",
+      "speciesFrequency": "Species Frequency"
+    },
+    "speciesFrequency": {
+      "title": "Recently detected birds",
+      "subtitle": "Sorted by sighting frequency of the last 30 days",
+      "groups": {
+        "veryFrequent": "Frequent",
+        "ratherRare": "Occasional",
+        "rare": "Rare"
+      },
+      "loading": "Loading species frequency...",
+      "empty": {
+        "title": "No species in the last 30 days",
+        "description": "No detections were recorded in this period."
+      },
+      "error": {
+        "title": "Could not load species frequency",
+        "message": "The species summary could not be loaded. Please try again."
+      },
+      "relative": {
+        "justNow": "Just now",
+        "seconds": "{value} s",
+        "minutes": "{value} min",
+        "hoursOnly": "{hours} h",
+        "hoursAndMinutes": "{hours} h {minutes} min",
+        "daysOnly": "{days} d",
+        "daysAndHours": "{days} d {hours} h"
+      },
+      "timeUnknown": "Time unknown",
+      "visibleCount": {
+        "label": "Species per column",
+        "helpText": "In half width the same number of species is shown as one newest-first list."
+      }
     }
   },
   "detections": {

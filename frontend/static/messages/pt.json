@@ -905,7 +905,40 @@
       "currentlyHearing": "Ouvindo atualmente",
       "detectionsGrid": "Detecções recentes",
       "liveSpectrogram": "Espectrograma ao vivo",
-      "videoEmbed": "Vídeo incorporado"
+      "videoEmbed": "Vídeo incorporado",
+      "speciesFrequency": "Frequência de espécies"
+    },
+    "speciesFrequency": {
+      "title": "Aves recentemente detectadas",
+      "subtitle": "Ordenado pela frequência de avistamentos dos últimos 30 dias",
+      "groups": {
+        "veryFrequent": "Frequente",
+        "ratherRare": "Ocasional",
+        "rare": "Raras"
+      },
+      "loading": "A carregar a frequência de espécies...",
+      "empty": {
+        "title": "Nenhuma espécie nos últimos 30 dias",
+        "description": "Não foram registadas deteções neste período."
+      },
+      "error": {
+        "title": "Não foi possível carregar a frequência de espécies",
+        "message": "Não foi possível carregar o resumo de espécies. Tente novamente."
+      },
+      "relative": {
+        "justNow": "agora mesmo",
+        "seconds": "{value} seg.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} h.",
+        "hoursAndMinutes": "{hours} h. {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} h."
+      },
+      "timeUnknown": "Hora desconhecida",
+      "visibleCount": {
+        "label": "Espécies por coluna",
+        "helpText": "Em meia largura, o mesmo número de espécies é mostrado numa lista, com as mais recentes primeiro."
+      }
     }
   },
   "detections": {

@@ -734,7 +734,7 @@
         },
         "type": {
           "type": "string",
-          "description": "\"banner\", \"daily-summary\", \"new-species-highlights\", \"currently-hearing\", \"detections-grid\", \"live-spectrogram\", \"video-embed\""
+          "description": "\"banner\", \"daily-summary\", \"new-species-highlights\", \"currently-hearing\", \"detections-grid\", \"live-spectrogram\", \"species-frequency\", \"video-embed\""
         },
         "enabled": {
           "type": "boolean",

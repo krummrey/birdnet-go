@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import DashboardEditMode from './DashboardEditMode.svelte';
 import { unsavedChanges, type NavigationTarget } from '$lib/stores/unsavedChanges.svelte';
 import type { DashboardLayout } from '$lib/stores/settings';
+import { api } from '$lib/utils/api';
 
 // Date changes on the dashboard are query-only, so the guard only sees path changes.
 const FROM: NavigationTarget = { path: ['', 'ui', 'dashboard'].join('/'), search: '' };
@@ -22,6 +23,7 @@ describe('DashboardEditMode unsaved-changes guard', () => {
   afterEach(() => {
     cleanup();
     unsavedChanges.resetForTesting();
+    vi.restoreAllMocks();
   });
 
   function renderEditing() {
@@ -45,6 +47,92 @@ describe('DashboardEditMode unsaved-changes guard', () => {
     await fireEvent.click(hide);
 
     expect(unsavedChanges.blocks(TO, FROM)).toBe(true);
+  });
+
+  it('adds the species-frequency element to the add menu', async () => {
+    renderEditing();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'dashboard.editMode.addElement' }));
+    expect(
+      screen.getByRole('button', { name: 'dashboard.elements.speciesFrequency' })
+    ).toBeInTheDocument();
+  });
+
+  it('shows the settings cogwheel for the species-frequency element', async () => {
+    const speciesFrequencyLayout: DashboardLayout = {
+      elements: [{ id: 'species-frequency-0', type: 'species-frequency', enabled: true }],
+    };
+    const renderSettings = createRawSnippet(() => ({
+      render: () => '<div>species-frequency settings</div>',
+    }));
+
+    render(DashboardEditMode, {
+      props: {
+        layout: speciesFrequencyLayout,
+        editMode: true,
+        onLayoutChange: vi.fn(),
+        onEditModeChange: vi.fn(),
+        renderElement,
+        renderSettings,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'dashboard.editMode.settings' }));
+
+    expect(screen.getByText('species-frequency settings')).toBeInTheDocument();
+  });
+
+  it('saves the species-frequency config with the dashboard layout', async () => {
+    const speciesFrequencyLayout: DashboardLayout = {
+      elements: [
+        {
+          id: 'species-frequency-0',
+          type: 'species-frequency',
+          enabled: true,
+          speciesFrequency: { visibleCount: 6 },
+        },
+      ],
+    };
+    const patch = vi.spyOn(api, 'patch').mockResolvedValue(undefined);
+    const onLayoutChange = vi.fn();
+
+    render(DashboardEditMode, {
+      props: {
+        layout: speciesFrequencyLayout,
+        editMode: true,
+        onLayoutChange,
+        onEditModeChange: vi.fn(),
+        renderElement,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'dashboard.editMode.save' }));
+
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    expect(patch).toHaveBeenCalledWith('/api/v2/settings/dashboard', {
+      layout: {
+        elements: [
+          {
+            id: 'species-frequency-0',
+            type: 'species-frequency',
+            enabled: true,
+            width: 'full',
+            speciesFrequency: { visibleCount: 6 },
+          },
+        ],
+      },
+    });
+    expect(onLayoutChange).toHaveBeenCalledWith({
+      elements: [
+        {
+          id: 'species-frequency-0',
+          type: 'species-frequency',
+          enabled: true,
+          width: 'full',
+          speciesFrequency: { visibleCount: 6 },
+        },
+      ],
+    });
   });
 
   it('does not block outside edit mode', () => {

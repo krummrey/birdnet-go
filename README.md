@@ -3,8 +3,9 @@
 > [!IMPORTANT]
 > This is [a fork](https://github.com/krummrey/birdnet-go) of
 > [BirdNET-Go](https://github.com/tphakala/birdnet-go). It adds an optional local
-> **Fugleramme** image provider, which is not part of upstream. Everything else
-> is upstream BirdNET-Go.
+> **Fugleramme** image provider and one standalone dashboard element,
+> **Species Frequency**, neither of which is part of upstream. Everything else is
+> upstream BirdNET-Go.
 
 ## Fugleramme species images
 
@@ -46,6 +47,46 @@ change to either takes effect after a restart. Because the artwork lives on
 this server, notifications, webhooks and MQTT publish no image URL for it: a
 `file://` path would be unreadable outside the server and would disclose the
 install directory. The dashboard is unaffected.
+
+## Species Frequency dashboard element
+
+The dashboard can make the frequent visitors drown out the less common ones.
+This fork adds an independent element that groups every species detected in the
+last 30 days by how often it was heard, while keeping each group ordered by the
+most recent detection:
+
+- **Frequent** – ranks 1–12 by number of detections
+- **Occasional** – ranks 13–24
+- **Rare** – rank 25 and beyond
+
+Each column shows the configured number of species (12 by default). The rare
+column keeps the most recently detected rare species, so a new rarity appears
+immediately instead of being hidden further down an all-time list.
+
+![Species Frequency dashboard element at full width: three columns with twelve species each](doc/species-frequency-full-width.webp)
+
+_Full width: three frequency groups, twelve species per column, ordered by the
+most recent detection._
+
+![Species Frequency dashboard element at half width in dark mode: one list with six species and their frequency groups](doc/species-frequency-half-width-dark.webp)
+
+_Half width in dark mode: one newest-first list across all groups, with the
+frequency group under each name._
+
+New detections arrive over the dashboard's existing SSE connection: rows move to
+their new position with an animation, get a short colour highlight, and fade back
+to the resting surface within two minutes. In dashboard edit mode the element can
+be added, enabled, and set to full or half width; the half-width list shows 6, 8,
+or 12 species, selectable in the element settings.
+
+There are no new API endpoints, database changes, or SSE events: the element
+reads the existing species summary endpoint. It supports light and dark themes
+and is translated into all 16 UI languages. The implementation lives on the
+[`species-frequency-design`](https://github.com/krummrey/birdnet-go/tree/species-frequency-design)
+branch and is discussed in
+[birdnet-go#5342](https://github.com/tphakala/birdnet-go/discussions/5342).
+
+---
 
 <p align="center">
   <img src="doc/BirdNET-Go-logo.webp" />

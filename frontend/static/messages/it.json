@@ -905,7 +905,40 @@
       "currentlyHearing": "In ascolto ora",
       "detectionsGrid": "Rilevamenti recenti",
       "liveSpectrogram": "Spettrogramma in tempo reale",
-      "videoEmbed": "Video incorporato"
+      "videoEmbed": "Video incorporato",
+      "speciesFrequency": "Frequenza delle specie"
+    },
+    "speciesFrequency": {
+      "title": "Uccelli rilevati di recente",
+      "subtitle": "Ordinati per frequenza di osservazione degli ultimi 30 giorni",
+      "groups": {
+        "veryFrequent": "Frequenti",
+        "ratherRare": "Occasionali",
+        "rare": "Non comuni"
+      },
+      "loading": "Caricamento della frequenza delle specie...",
+      "empty": {
+        "title": "Nessuna specie negli ultimi 30 giorni",
+        "description": "Nessun rilevamento è stato registrato in questo periodo."
+      },
+      "error": {
+        "title": "Impossibile caricare la frequenza delle specie",
+        "message": "Impossibile caricare il riepilogo delle specie. Riprova."
+      },
+      "relative": {
+        "justNow": "proprio ora",
+        "seconds": "{value} sec.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} h.",
+        "hoursAndMinutes": "{hours} h. {minutes} min.",
+        "daysOnly": "{days} g",
+        "daysAndHours": "{days} g {hours} h."
+      },
+      "timeUnknown": "Ora sconosciuta",
+      "visibleCount": {
+        "label": "Specie per colonna",
+        "helpText": "A metà larghezza lo stesso numero di specie viene mostrato in un unico elenco, con le più recenti per prime."
+      }
     }
   },
   "detections": {

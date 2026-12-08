@@ -905,7 +905,40 @@
       "currentlyHearing": "Pašlaik dzirdams",
       "detectionsGrid": "Nesenās atklāšanas",
       "liveSpectrogram": "Tiešraides spektrogramma",
-      "videoEmbed": "Video iegultne"
+      "videoEmbed": "Video iegultne",
+      "speciesFrequency": "Sugu biežums"
+    },
+    "speciesFrequency": {
+      "title": "Nekā atpazīti",
+      "subtitle": "Secīts pēc biežuma pēdienos 30 dienās",
+      "groups": {
+        "veryFrequent": "Bieži",
+        "ratherRare": "Dažreiz",
+        "rare": "Reti"
+      },
+      "loading": "Ielādē sugu biežumu...",
+      "empty": {
+        "title": "Nav sugu pēdējās 30 dienās",
+        "description": "Šajā periodā netika reģistrēta neviena noteikšana."
+      },
+      "error": {
+        "title": "Neizdevās ielādēt sugu biežumu",
+        "message": "Sugu kopsavilkumu neizdevās ielādēt. Lūdzu, mēģiniet vēlreiz."
+      },
+      "relative": {
+        "justNow": "tieši tagad",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} st.",
+        "hoursAndMinutes": "{hours} st. {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} st."
+      },
+      "timeUnknown": "Laiks nav zināms",
+      "visibleCount": {
+        "label": "Sugas uz kolonnu",
+        "helpText": "Pusplatuma režīmā tāds pats sugu skaits tiek rādīts vienā sarakstā, jaunākās vispirms."
+      }
     }
   },
   "detections": {

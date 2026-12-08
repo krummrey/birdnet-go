@@ -43,6 +43,7 @@ Performance Optimizations:
   import CurrentlyHearingCard from '$lib/desktop/features/dashboard/components/CurrentlyHearingCard.svelte';
   import DailySummaryCard from '$lib/desktop/features/dashboard/components/DailySummaryCard.svelte';
   import NewSpeciesHighlightsCard from '$lib/desktop/features/dashboard/components/NewSpeciesHighlightsCard.svelte';
+  import SpeciesFrequencyCard from '$lib/desktop/features/dashboard/components/SpeciesFrequencyCard.svelte';
   import DetectionCardGrid from '$lib/desktop/features/dashboard/components/DetectionCardGrid.svelte';
   import { t } from '$lib/i18n';
   import type { DailySpeciesSummary, Detection } from '$lib/types/detection.types';
@@ -74,6 +75,7 @@ Performance Optimizations:
     dashboardLayout,
     settingsDataLoaded,
     settingsStore,
+    DEFAULT_SPECIES_FREQUENCY_VISIBLE_COUNT,
   } from '$lib/stores/settings';
   import type { Dashboard, DashboardElement, DashboardLayout } from '$lib/stores/settings';
   import { dashboardEditMode } from '$lib/stores/dashboardEditMode';
@@ -84,6 +86,15 @@ Performance Optimizations:
   import MiniSpectrogram from '$lib/desktop/features/dashboard/components/MiniSpectrogram.svelte';
   import DashboardEditMode from '$lib/desktop/features/dashboard/components/DashboardEditMode.svelte';
   import DailySummaryConfigForm from '$lib/desktop/features/dashboard/components/DailySummaryConfigForm.svelte';
+  import SpeciesFrequencyConfigForm from '$lib/desktop/features/dashboard/components/SpeciesFrequencyConfigForm.svelte';
+  import {
+    applyLiveSpeciesDetection,
+    applyMembershipChange,
+    casefoldName,
+    normalizeScientificName,
+    resolveLiveSpeciesKey,
+  } from '$lib/desktop/features/dashboard/utils/speciesFrequency';
+  import { getEffectiveWidth } from '$lib/desktop/features/dashboard/utils/elementWidths';
   import {
     Image,
     Map as MapIcon,
@@ -105,6 +116,9 @@ Performance Optimizations:
   // BUFFER_TARGET: After cleanup, keep limit + this many species to avoid frequent re-sorting
   const SPECIES_LIMIT_BUFFER_TRIGGER = 10;
   const SPECIES_LIMIT_BUFFER_TARGET = 5;
+  // Keep enough recent detection IDs to collapse a redelivered SSE payload
+  // without letting the guard grow for the lifetime of the dashboard.
+  const MAX_TRACKED_SPECIES_FREQUENCY_DETECTION_IDS = 500;
 
   // SSE Detection Data Type (camelCase per API v2 conventions)
   type SSEDetectionData = {
@@ -173,6 +187,24 @@ Performance Optimizations:
   // the server's "today" may be the browser's "tomorrow". Without this, the date picker
   // blocks navigation to the server's current date (#3005).
   let serverTimezone = $state('');
+
+  // Species-frequency live state: the component owns the snapshot and reports
+  // its complete membership; DashboardPage owns the unique casefold index and
+  // the live last-seen overrides used by the immediate SSE pipeline.
+  let membership = $state<ReadonlySet<string>>(new Set());
+  let membershipCasefoldIndex = $state<ReadonlyMap<string, string>>(new Map());
+  let liveLastSeen = $state<ReadonlyMap<string, number>>(new Map());
+  // Detection increments for species already in the snapshot. The card adds
+  // these to the displayed count without re-ranking or regrouping members.
+  let liveSpeciesCounts = $state<ReadonlyMap<string, number>>(new Map());
+  const seenSpeciesFrequencyDetectionIds = new Set<number>();
+  // Signature of the last logged ambiguous casefold set, so the warning is not
+  // repeated for the same membership on every snapshot.
+  let lastAmbiguousCasefoldWarning = '';
+  // Incremented when an SSE detection names a species that is not in the
+  // current snapshot, so the card reloads immediately instead of waiting for
+  // its next poll.
+  let speciesFrequencyRefreshToken = $state(0);
 
   // Guest detection: security is on but user has no access (not authenticated).
   // Guests view the owner's published dashboard read-only and can never enter
@@ -636,6 +668,54 @@ Performance Optimizations:
     processDetectionUpdate(detection);
   }
 
+  // Warn once per distinct ambiguous casefold set. Ambiguous names are omitted
+  // from the lookup index, so live events that rely on the case-insensitive
+  // fallback are ignored; exact-name matches still update. Logging here, on a
+  // membership replacement, keeps the warning off the per-event SSE path.
+  function warnAboutAmbiguousCasefold(nextMembership: ReadonlySet<string>): void {
+    const groups = new Map<string, string[]>();
+    for (const key of [...nextMembership].sort()) {
+      const folded = casefoldName(key);
+      const group = groups.get(folded);
+      if (group) {
+        group.push(key);
+      } else {
+        groups.set(folded, [key]);
+      }
+    }
+
+    const ambiguous = Array.from(groups.entries()).filter(([, keys]) => keys.length > 1);
+    const signature = JSON.stringify(ambiguous);
+    if (signature === lastAmbiguousCasefoldWarning) return;
+    lastAmbiguousCasefoldWarning = signature;
+
+    for (const [folded, keys] of ambiguous) {
+      logger.warn(
+        'Ambiguous casefold key in species-frequency membership; case-insensitive live lookups are ignored',
+        {
+          casefold: folded,
+          species: keys,
+        }
+      );
+    }
+  }
+
+  // Store the complete species-frequency membership reported by the card after
+  // every successful snapshot. The live override map is pruned only for species
+  // that are no longer members; an older override is harmless because the card
+  // displays the maximum of the snapshot and live values.
+  function handleSnapshotMembershipChange(nextMembership: ReadonlySet<string>): void {
+    warnAboutAmbiguousCasefold(nextMembership);
+    const next = applyMembershipChange(nextMembership, liveLastSeen);
+    membership = next.membership;
+    membershipCasefoldIndex = next.casefoldIndex;
+    liveLastSeen = next.liveLastSeen;
+    // A successful snapshot is authoritative and already includes every
+    // detection that was stored before its query, so its counts absorb the
+    // live increments.
+    liveSpeciesCounts = new Map();
+  }
+
   // Connect to SSE stream for real-time updates using ReconnectingEventSource
   function connectToDetectionStream() {
     logger.debug('Connecting to SSE stream at /api/v2/detections/stream');
@@ -749,8 +829,73 @@ Performance Optimizations:
     }
   }
 
+  // Reads the normalized scientific name from any SSE payload shape without
+  // requiring the full strict detection guard.
+  function readScientificName(detectionData: unknown): string {
+    if (
+      typeof detectionData !== 'object' ||
+      detectionData === null ||
+      !('scientificName' in detectionData)
+    ) {
+      return '';
+    }
+    return normalizeScientificName(detectionData.scientificName);
+  }
+
+  // Reads the database detection ID used to collapse a repeated SSE payload.
+  // Payload shapes without a numeric ID keep the previous best-effort path.
+  function readDetectionId(detectionData: unknown): number | null {
+    if (typeof detectionData !== 'object' || detectionData === null || !('id' in detectionData)) {
+      return null;
+    }
+    const id = detectionData.id;
+    return typeof id === 'number' && Number.isFinite(id) ? id : null;
+  }
+
+  function isDuplicateSpeciesFrequencyDetection(detectionData: unknown): boolean {
+    const id = readDetectionId(detectionData);
+    if (id === null) return false;
+    if (seenSpeciesFrequencyDetectionIds.has(id)) return true;
+
+    seenSpeciesFrequencyDetectionIds.add(id);
+    if (seenSpeciesFrequencyDetectionIds.size > MAX_TRACKED_SPECIES_FREQUENCY_DETECTION_IDS) {
+      const oldest = seenSpeciesFrequencyDetectionIds.values().next().value;
+      if (oldest !== undefined) seenSpeciesFrequencyDetectionIds.delete(oldest);
+    }
+    return false;
+  }
+
   // Helper function to process SSE detection data
   function handleSSEDetection(detectionData: unknown) {
+    // The stream emits one named detection event per stored row. Drop a
+    // redelivered payload before it can increment the live count twice.
+    if (isDuplicateSpeciesFrequencyDetection(detectionData)) return;
+
+    const scientificName = readScientificName(detectionData);
+    const speciesKey = resolveLiveSpeciesKey(membership, membershipCasefoldIndex, scientificName);
+    // A species outside the current snapshot cannot be added by the live
+    // override; ask the card for a new snapshot instead. Known species update
+    // their count and last-seen time without a snapshot request.
+    if (scientificName !== '' && speciesKey === null) {
+      speciesFrequencyRefreshToken += 1;
+    }
+    if (speciesKey !== null) {
+      const nextCounts = new Map(liveSpeciesCounts);
+      nextCounts.set(speciesKey, (nextCounts.get(speciesKey) ?? 0) + 1);
+      liveSpeciesCounts = nextCounts;
+    }
+
+    // Immediate live last-seen for the species-frequency element, before the
+    // strict guard: the guard requires speciesCode, which the SSE payload can
+    // omit. Only scientificName and timestamp are read here.
+    const nextLive = applyLiveSpeciesDetection(
+      detectionData,
+      membership,
+      membershipCasefoldIndex,
+      liveLastSeen
+    );
+    if (nextLive !== liveLastSeen) liveLastSeen = nextLive;
+
     if (!isSSEDetectionData(detectionData)) {
       const keys =
         typeof detectionData === 'object' && detectionData !== null
@@ -1538,6 +1683,13 @@ Performance Optimizations:
           config={element.summary ?? { summaryLimit: 30 }}
           onUpdate={config => onUpdate({ ...element, summary: config })}
         />
+      {:else if element.type === 'species-frequency'}
+        <SpeciesFrequencyConfigForm
+          config={element.speciesFrequency ?? {
+            visibleCount: DEFAULT_SPECIES_FREQUENCY_VISIBLE_COUNT,
+          }}
+          onUpdate={config => onUpdate({ ...element, speciesFrequency: config })}
+        />
       {/if}
     {/snippet}
 
@@ -1577,6 +1729,17 @@ Performance Optimizations:
           {selectedDate}
           {showThumbnails}
           isToday={isViewingToday}
+        />
+      {:else if element.type === 'species-frequency'}
+        <SpeciesFrequencyCard
+          {serverTodayDate}
+          {liveLastSeen}
+          liveCounts={liveSpeciesCounts}
+          {showThumbnails}
+          layoutWidth={getEffectiveWidth(element)}
+          visibleCount={element.speciesFrequency?.visibleCount}
+          refreshToken={speciesFrequencyRefreshToken}
+          onSnapshotMembershipChange={handleSnapshotMembershipChange}
         />
       {:else if element.type === 'currently-hearing'}
         <CurrentlyHearingCard detections={isViewingToday ? pendingDetections : []} />

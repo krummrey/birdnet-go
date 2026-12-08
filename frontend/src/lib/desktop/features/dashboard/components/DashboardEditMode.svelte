@@ -30,7 +30,7 @@
   const logger = getLogger('dashboard');
 
   // Element types that have cogwheel settings
-  const TYPES_WITH_SETTINGS: string[] = ['banner', 'daily-summary'];
+  const TYPES_WITH_SETTINGS: string[] = ['banner', 'daily-summary', 'species-frequency'];
 
   interface Props {
     layout: DashboardLayout;
@@ -59,6 +59,7 @@
     'new-species-highlights',
     'currently-hearing',
     'live-spectrogram',
+    'species-frequency',
     'detections-grid',
     'video-embed',
   ];
@@ -130,6 +131,7 @@
       ...(el.video ? { video: el.video } : {}),
       ...(el.summary ? { summary: el.summary } : {}),
       ...(el.grid ? { grid: el.grid } : {}),
+      ...(el.speciesFrequency ? { speciesFrequency: el.speciesFrequency } : {}),
     }));
     return { elements: cleanElements };
   }

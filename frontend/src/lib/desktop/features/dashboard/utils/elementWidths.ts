@@ -13,6 +13,7 @@ export const SUPPORTS_HALF: ReadonlySet<string> = new Set([
   'video-embed',
   'currently-hearing',
   'detections-grid',
+  'species-frequency',
 ]);
 
 const GRID_SPAN_HALF = 'col-span-1';

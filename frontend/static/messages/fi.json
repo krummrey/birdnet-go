@@ -905,7 +905,40 @@
       "currentlyHearing": "Juuri nyt kuuluu",
       "detectionsGrid": "Viimeisimmät havainnot",
       "liveSpectrogram": "Reaaliaikainen spektrogrammi",
-      "videoEmbed": "Videoupotus"
+      "videoEmbed": "Videoupotus",
+      "speciesFrequency": "Lajien esiintyvyys"
+    },
+    "speciesFrequency": {
+      "title": "Äskiltä havaittuja lintuja",
+      "subtitle": "Järjestetty havaintojen määrä viimeksi 30 päivää",
+      "groups": {
+        "veryFrequent": "Yleinen",
+        "ratherRare": "Säännöllinen",
+        "rare": "Harvinaiset"
+      },
+      "loading": "Ladataan lajien esiintyvyyttä...",
+      "empty": {
+        "title": "Ei lajeja viimeisten 30 päivän aikana",
+        "description": "Tällä jaksolla ei havaittu havaintoja."
+      },
+      "error": {
+        "title": "Lajien esiintyvyyden lataus epäonnistui",
+        "message": "Lajiyhteenvetoa ei voitu ladata. Yritä uudelleen."
+      },
+      "relative": {
+        "justNow": "juuri nyt",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} t",
+        "hoursAndMinutes": "{hours} t {minutes} min.",
+        "daysOnly": "{days} pv",
+        "daysAndHours": "{days} pv {hours} t"
+      },
+      "timeUnknown": "Aika tuntematon",
+      "visibleCount": {
+        "label": "Lajeja per sarake",
+        "helpText": "Puolikkaalla leveydellä sama määrä lajeja näytetään yhtenä luettelona, uusimmat ensin."
+      }
     }
   },
   "detections": {

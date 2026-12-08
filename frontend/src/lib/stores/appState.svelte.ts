@@ -86,6 +86,7 @@ interface AppConfigResponse {
       video?: Record<string, unknown>;
       summary?: Record<string, unknown>;
       grid?: Record<string, unknown>;
+      speciesFrequency?: Record<string, unknown>;
     }[];
   };
   sentry?: {

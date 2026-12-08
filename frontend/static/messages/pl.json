@@ -905,7 +905,40 @@
       "currentlyHearing": "Aktualnie słyszane",
       "detectionsGrid": "Ostatnie detekcje",
       "liveSpectrogram": "Spektrogram na żywo",
-      "videoEmbed": "Osadzenie wideo"
+      "videoEmbed": "Osadzenie wideo",
+      "speciesFrequency": "Częstotliwość gatunków"
+    },
+    "speciesFrequency": {
+      "title": "Niedawno wykryte ptaki",
+      "subtitle": "Posortowane według częstotliwości ostatnich 30 dni",
+      "groups": {
+        "veryFrequent": "Częste",
+        "ratherRare": "Okazjonalnie",
+        "rare": "Rzadkie"
+      },
+      "loading": "Ładowanie częstotliwości gatunków...",
+      "empty": {
+        "title": "Brak gatunków w ciągu ostatnich 30 dni",
+        "description": "W tym okresie nie zarejestrowano żadnych wykryć."
+      },
+      "error": {
+        "title": "Nie udało się załadować częstotliwości gatunków",
+        "message": "Nie udało się załadować podsumowania gatunków. Spróbuj ponownie."
+      },
+      "relative": {
+        "justNow": "przed chwilą",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} godz.",
+        "hoursAndMinutes": "{hours} godz. {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} godz."
+      },
+      "timeUnknown": "Nieznany czas",
+      "visibleCount": {
+        "label": "Gatunki w kolumnie",
+        "helpText": "Przy połowie szerokości ta sama liczba gatunków jest wyświetlana jako jedna lista, od najnowszych."
+      }
     }
   },
   "detections": {

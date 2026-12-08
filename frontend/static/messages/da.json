@@ -905,7 +905,40 @@
       "currentlyHearing": "Hører lige nu",
       "detectionsGrid": "Seneste registreringer",
       "liveSpectrogram": "Live spektrogram",
-      "videoEmbed": "Videoindlejring"
+      "videoEmbed": "Videoindlejring",
+      "speciesFrequency": "Artsfrekvens"
+    },
+    "speciesFrequency": {
+      "title": "Nylige opdagede fugle",
+      "subtitle": "Sorteret efter observationer for de seneste 30 dage",
+      "groups": {
+        "veryFrequent": "Hyppige",
+        "ratherRare": "Tilfældige",
+        "rare": "Sjældne"
+      },
+      "loading": "Indlæser artsfrekvens...",
+      "empty": {
+        "title": "Ingen arter i de sidste 30 dage",
+        "description": "Der blev ikke registreret nogen detektioner i denne periode."
+      },
+      "error": {
+        "title": "Kunne ikke indlæse artsfrekvens",
+        "message": "Artsoversigten kunne ikke indlæses. Prøv igen."
+      },
+      "relative": {
+        "justNow": "lige nu",
+        "seconds": "{value} sek.",
+        "minutes": "{value} min.",
+        "hoursOnly": "{hours} t",
+        "hoursAndMinutes": "{hours} t {minutes} min.",
+        "daysOnly": "{days} d.",
+        "daysAndHours": "{days} d. {hours} t"
+      },
+      "timeUnknown": "Tid ukendt",
+      "visibleCount": {
+        "label": "Arter pr. kolonne",
+        "helpText": "I halv bredde vises det samme antal arter som én liste med de nyeste først."
+      }
     }
   },
   "detections": {

@@ -59,6 +59,15 @@
   const POPUP_WIDTH = 320;
   const POPUP_HEIGHT_ESTIMATE = 320;
 
+  // Aspect ratio used for the image container until the enlarged image reports
+  // its natural size. Chosen to match the loader placeholder the popup had
+  // before the container started following the image.
+  const DEFAULT_IMAGE_ASPECT_RATIO = 4 / 3;
+  // Cap for unusually tall (portrait) images: the popup width stays fixed, so
+  // an extreme ratio would otherwise exceed the viewport. object-contain
+  // letterboxes the image inside the capped box instead of cropping it.
+  const POPUP_IMAGE_MAX_HEIGHT = 'calc(100vh - 12rem)';
+
   // Positioning tuning constants (px).
   const POPUP_VIEWPORT_MARGIN = 10; // minimum gap kept from the viewport edges
   const POPUP_OFFSET_X = 10; // horizontal gap from the trigger
@@ -85,6 +94,15 @@
   let popupElement: HTMLElement | undefined = $state();
   let imageLoaded = $state(false);
   let imageError = $state(false);
+  // Natural aspect ratio of the enlarged image. The container keeps the fixed
+  // popup width and takes its height from this ratio, so square, landscape and
+  // portrait images all show fully without cropping.
+  let imageAspectRatio = $state(DEFAULT_IMAGE_ASPECT_RATIO);
+  let popupImageElement: HTMLImageElement | undefined = $state();
+  // The trigger thumbnail loads the same image URL, so its natural size can
+  // set the container ratio immediately instead of after the popup image
+  // finishes loading.
+  let triggerImageElement: HTMLImageElement | undefined = $state();
 
   // Image attribution state
   let imageAttribution = $state<ImageAttribution | null>(null);
@@ -138,6 +156,15 @@
   // Show popup and calculate position
   function handleMouseEnter() {
     if (!triggerElement) return;
+
+    // The row thumbnail already holds the image's natural size once it has
+    // loaded, so the popup starts at the right ratio and does not jump when
+    // the enlarged copy finishes loading.
+    const triggerWidth = triggerImageElement?.naturalWidth ?? 0;
+    const triggerHeight = triggerImageElement?.naturalHeight ?? 0;
+    if (triggerWidth > 0 && triggerHeight > 0) {
+      imageAspectRatio = triggerWidth / triggerHeight;
+    }
 
     showPopup = true;
     // First pass positions the popup with size estimates (it is not in the DOM
@@ -254,10 +281,22 @@
     }
   }
 
-  // Handle image load success
+  // Handle image load success. The popup container adopts the image's natural
+  // aspect ratio here, then re-measures once the new height is laid out so the
+  // above/below decision still reflects the real popup size.
   function handleImageLoad() {
     imageLoaded = true;
     imageError = false;
+
+    const naturalWidth = popupImageElement?.naturalWidth ?? 0;
+    const naturalHeight = popupImageElement?.naturalHeight ?? 0;
+    if (naturalWidth > 0 && naturalHeight > 0) {
+      imageAspectRatio = naturalWidth / naturalHeight;
+    }
+
+    globalThis.requestAnimationFrame(() => {
+      if (showPopup) calculatePosition();
+    });
   }
 
   // Handle image load error - wraps imported handler and updates component state.
@@ -295,6 +334,7 @@
     <!-- Thumbnail placeholder -->
     <div class="thumbnail-placeholder w-8 h-6 rounded-sm bg-[var(--color-base-200)]"></div>
     <img
+      bind:this={triggerImageElement}
       src={thumbnailUrl}
       alt={displayName}
       class="thumbnail-image w-8 h-6 rounded-sm object-cover cursor-pointer hover:opacity-80 transition-opacity"
@@ -334,9 +374,12 @@
           </p>
         </div>
 
-        <!-- Large image container -->
+        <!-- Large image container. The width is the popup content width; the
+             height follows the loaded image's natural aspect ratio. -->
         <div
-          class="relative w-full aspect-[4/3] bg-[var(--color-base-200)] rounded-lg overflow-hidden"
+          class="relative w-full bg-[var(--color-base-200)] rounded-lg overflow-hidden"
+          style:aspect-ratio={imageAspectRatio}
+          style:max-height={POPUP_IMAGE_MAX_HEIGHT}
         >
           {#if !imageLoaded && !imageError}
             <!-- Loading state -->
@@ -361,6 +404,7 @@
           {:else}
             <!-- Large image -->
             <img
+              bind:this={popupImageElement}
               src={thumbnailUrl}
               alt={t('components.birdThumbnail.largeView', { name: displayName })}
               class="w-full h-full object-contain transition-opacity duration-200"
