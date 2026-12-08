@@ -1,0 +1,98 @@
+name: Deploy to Raspberry Pi
+
+# Deploys after a successful "Build dev container images" run on the
+# species-frequency-design branch, or manually from the Actions tab.
+#
+# Required repository secrets:
+#   PI_HOST       hostname or IP of the Raspberry Pi
+#   PI_USER       SSH user on the Pi
+#   PI_SSH_KEY    private SSH key with access to that user
+# Required repository variables:
+#   PI_COMPOSE_DIR  absolute path of the directory containing docker-compose.yml
+#   DEPLOY_PI       "true" enables the automatic deploy after a build
+# Optional repository variable:
+#   PI_SSH_PORT     SSH port, defaults to 22
+#
+# The compose file on the Pi must point at this fork's image, for example
+# ghcr.io/krummrey/birdnet-go:dev.
+
+on:
+  workflow_run:
+    workflows: ['Build dev container images']
+    types: [completed]
+    branches: [species-frequency-design]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-pi
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Pull image and restart on the Pi
+    if: >-
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name == 'workflow_dispatch' || vars.DEPLOY_PI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check deployment configuration
+        env:
+          PI_HOST: ${{ secrets.PI_HOST }}
+          PI_USER: ${{ secrets.PI_USER }}
+          PI_SSH_KEY: ${{ secrets.PI_SSH_KEY }}
+          PI_COMPOSE_DIR: ${{ vars.PI_COMPOSE_DIR }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in PI_HOST PI_USER PI_SSH_KEY PI_COMPOSE_DIR; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::$name is not configured in the repository settings."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::See the header of .github/workflows/deploy-pi.yml for the required secrets and variables."
+            exit 1
+          fi
+
+      - name: Deploy image on the Pi
+        env:
+          PI_HOST: ${{ secrets.PI_HOST }}
+          PI_USER: ${{ secrets.PI_USER }}
+          PI_SSH_KEY: ${{ secrets.PI_SSH_KEY }}
+          PI_SSH_PORT: ${{ vars.PI_SSH_PORT || '22' }}
+          PI_COMPOSE_DIR: ${{ vars.PI_COMPOSE_DIR }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$PI_SSH_KEY" > ~/.ssh/pi_deploy_key
+          chmod 600 ~/.ssh/pi_deploy_key
+
+          # printf %q keeps a path with spaces or quotes intact in the remote
+          # command line.
+          printf -v compose_dir '%q' "$PI_COMPOSE_DIR"
+
+          ssh -i ~/.ssh/pi_deploy_key -p "$PI_SSH_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=accept-new \
+            "$PI_USER@$PI_HOST" \
+            "bash -s -- $compose_dir" <<'REMOTE'
+          set -euo pipefail
+          cd "$1"
+
+          if docker compose version >/dev/null 2>&1; then
+            compose=(docker compose)
+          else
+            compose=(docker-compose)
+          fi
+
+          echo "Images used by the compose file:"
+          "${compose[@]}" config --images
+          "${compose[@]}" pull
+          "${compose[@]}" up -d
+          REMOTE

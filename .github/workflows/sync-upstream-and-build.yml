@@ -11,11 +11,15 @@ permissions:
   actions: write
 
 jobs:
-  sync-and-trigger:
+  sync:
+    name: Sync upstream
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.merge.outputs.sha }}
+      changed: ${{ steps.merge.outputs.changed }}
     steps:
       - name: Fork auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: species-frequency-design
           fetch-depth: 0
@@ -42,19 +46,75 @@ jobs:
             echo "Keine neuen Commits in upstream/main."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "sha=$AFTER" >> "$GITHUB_OUTPUT"
             git push origin species-frequency-design
           fi
+          echo "sha=$AFTER" >> "$GITHUB_OUTPUT"
 
+  frontend-tests:
+    name: Frontend checks and tests
+    needs: sync
+    # A manual run always tests, so the workflow can validate a local change
+    # even when upstream has nothing new. The daily schedule only tests when the
+    # upstream merge brought in commits.
+    if: github.event_name == 'workflow_dispatch' || needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout merged branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Format, lint, typecheck, ast-grep
+        working-directory: frontend
+        run: npm run check:all
+
+      - name: Unit tests
+        working-directory: frontend
+        run: npm run test:ci
+
+  go-tests:
+    name: Go config tests
+    needs: sync
+    if: github.event_name == 'workflow_dispatch' || needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout merged branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+
+      - uses: ./.github/actions/setup-go
+
+      # The fork feature touches internal/conf only; the Docker build compiles
+      # the rest of the tree afterwards.
+      - name: Run config tests
+        run: go test -race ./internal/conf/...
+
+  build:
+    name: Trigger image build
+    needs: [sync, frontend-tests, go-tests]
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'workflow_dispatch' || needs.sync.outputs.changed == 'true') &&
+      needs.frontend-tests.result == 'success' &&
+      needs.go-tests.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
       - name: Docker-Build im Fork starten
-        # A manual run always builds, so the workflow can also rebuild after
-        # local changes when upstream has nothing new. The daily schedule only
-        # builds when the upstream merge brought in commits.
-        if: github.event_name == 'workflow_dispatch' || steps.merge.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh workflow run docker-build.yml \
             --repo "${{ github.repository }}" \
             --ref species-frequency-design
-
