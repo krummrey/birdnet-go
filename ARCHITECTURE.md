@@ -250,7 +250,7 @@ Detail for the authentication package is in [`internal/security/README.md`](inte
 | `internal/birdweather`   | Soundscape and detection upload to BirdWeather, loudness-normalized with the native `loudnorm`.                                                   |
 | `internal/ebird`         | eBird API client for taxonomy and observations.                                                                                                   |
 | `internal/weather`       | Weather providers: Yr.no (default), OpenWeather, Pirate Weather, Weather Underground. Plus `internal/suncalc` for sun and moon.                   |
-| `internal/imageprovider` | Species images (Avicommons, Wikipedia) with a file cache.                                                                                         |
+| `internal/imageprovider` | Species images (Avicommons, Wikipedia, local Fugleramme thumbnails) with a file cache.                                                            |
 | `internal/alerting`      | User-defined alert rules, evaluator, dispatcher and defaults, fed by detections and metrics.                                                      |
 | `internal/observability` | Prometheus metrics, health events and the metrics endpoint. `internal/health` runs the health checks; `internal/monitor` collects system metrics. |
 | `internal/telemetry`     | Optional Sentry integration and the error-to-event-bus bridge.                                                                                    |

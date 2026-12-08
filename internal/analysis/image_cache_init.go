@@ -60,8 +60,9 @@ func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics
 	return defaultCache
 }
 
-// registerImageProviders registers wikimedia and avicommons image providers into the registry.
-// Failures are logged but don't prevent other providers from registering.
+// registerImageProviders registers wikimedia, avicommons and fugleramme image
+// providers into the registry. Failures are logged but don't prevent other
+// providers from registering.
 func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProviderRegistry, ds datastore.Interface, metrics *observability.Metrics) {
 	if _, err := registry.GetOrRegister("wikimedia", func() (*imageprovider.BirdImageCache, error) {
 		return imageprovider.CreateDefaultCache(metrics, ds)
@@ -73,6 +74,12 @@ func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProv
 		return imageprovider.CreateAviCommonsCache(api.ImageDataFs, metrics, ds)
 	}); err != nil {
 		log.Error("failed to register avicommons provider", logger.Error(err))
+	}
+
+	if _, err := registry.GetOrRegister("fugleramme", func() (*imageprovider.BirdImageCache, error) {
+		return imageprovider.CreateFuglerammeCache(metrics, ds)
+	}); err != nil {
+		log.Error("failed to register fugleramme provider", logger.Error(err))
 	}
 }
 

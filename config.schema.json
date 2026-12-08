@@ -2801,11 +2801,15 @@
         },
         "imageprovider": {
           "type": "string",
-          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\""
+          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\", \"fugleramme\""
         },
         "fallbackpolicy": {
           "type": "string",
           "description": "fallback policy: \"none\", \"all\" - try all available providers if preferred fails"
+        },
+        "fugleramme_thumbs_dir": {
+          "type": "string",
+          "description": "FuglerammeThumbsDir is the directory containing the Fugleramme thumbnails\nand their index.json. An empty value uses DefaultFuglerammeThumbsDir."
         }
       },
       "additionalProperties": false,

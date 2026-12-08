@@ -1,5 +1,46 @@
 # BirdNET-Go
 
+> [!IMPORTANT]
+> This is [a fork](https://github.com/krummrey/birdnet-go) of
+> [BirdNET-Go](https://github.com/tphakala/birdnet-go). It adds an optional local
+> **Fugleramme** image provider, which is not part of upstream. Everything else
+> is upstream BirdNET-Go.
+
+## Fugleramme species images
+
+The optional `fugleramme` image provider serves pre-generated Fugleramme Classic
+thumbnails from a local directory. Unlike the Wikimedia and AviCommons providers,
+it makes no network requests at runtime: BirdNET-Go only reads the thumbnail files
+and their attribution index from disk.
+
+```yaml
+realtime:
+  dashboard:
+    thumbnails:
+      imageprovider: fugleramme
+      fallbackpolicy: none
+      fugleramme_thumbs_dir: data/fugleramme-thumbs
+```
+
+The directory defaults to `data/fugleramme-thumbs` and can be changed with
+`realtime.dashboard.thumbnails.fugleramme_thumbs_dir`. Generate the thumbnails
+with the bundled script (it requires Pillow):
+
+```bash
+python3 scripts/fugleramme-thumbs.py --dst data/fugleramme-thumbs
+```
+
+The script downloads the Fugleramme Classic artwork manifest, writes one 480×480
+WebP thumbnail per species as `<scientific-name>.webp`, and writes `index.json`
+with the attribution for each file. At fetch time the provider lowercases the
+scientific name, replaces spaces with hyphens, and looks up that file. A missing
+file is treated as "image not found", so the normal fallback behaviour applies.
+
+Attribution is read from `index.json`, and the provider reports the artwork
+license as **CC BY-SA 4.0**. The existing provider fallback list is unchanged:
+`fugleramme` is selectable as the preferred provider but is not added to the
+default fallback chain.
+
 <p align="center">
   <img src="doc/BirdNET-Go-logo.webp" />
 </p>
