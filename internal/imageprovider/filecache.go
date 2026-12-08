@@ -437,14 +437,30 @@ func localImagePath(imageURL string) (string, bool) {
 
 	path := filepath.FromSlash(parsed.Path)
 	// A file URL always carries an absolute path with a leading slash, even on
-	// Windows ("file:///C:/..."): strip it again before opening the file.
-	if os.PathSeparator == '\\' {
+	// Windows ("file:///C:/..."): strip it again before opening the file. A UNC
+	// path ("\\\\server\\share") already begins with two separators and is exactly
+	// what is wanted, so only strip when Go does not recognise a volume.
+	if os.PathSeparator == '\\' && filepath.VolumeName(path) == "" {
 		path = strings.TrimPrefix(path, string(os.PathSeparator))
 	}
 	if path == "" || !slices.Contains(knownExtensions, strings.ToLower(filepath.Ext(path))) {
 		return "", false
 	}
 	return path, true
+}
+
+// readBounded reads at most maxImageSize bytes from r and rejects anything
+// larger, so neither a local file nor an HTTP body can exhaust memory. what
+// names the source in the error.
+func readBounded(r io.Reader, what string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxImageSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read %s: %w", what, err)
+	}
+	if len(data) > maxImageSize {
+		return nil, fmt.Errorf("image exceeds maximum size of %d bytes", maxImageSize)
+	}
+	return data, nil
 }
 
 // readLocalImage reads a local image with the same size bound as an HTTP
@@ -456,14 +472,23 @@ func readLocalImage(path string) ([]byte, error) {
 	}
 	defer func() { _ = file.Close() }()
 
-	data, err := io.ReadAll(io.LimitReader(file, maxImageSize+1))
+	return readBounded(file, "local image")
+}
+
+// PublicImageURL returns raw when it is an http(s) URL that consumers outside
+// this server (notifications, webhooks, MQTT subscribers) can fetch, and an
+// empty string otherwise. Local providers use file:// URLs, which only this
+// server can read; publishing one would both break the image and disclose the
+// server's filesystem layout and user name.
+func PublicImageURL(raw string) string {
+	parsed, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read local image: %w", err)
+		return ""
 	}
-	if len(data) > maxImageSize {
-		return nil, fmt.Errorf("image exceeds maximum size of %d bytes", maxImageSize)
+	if (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
+		return raw
 	}
-	return data, nil
+	return ""
 }
 
 // DownloadAndStore fetches image bytes from imageURL, stores to disk, deduplicating concurrent requests.
@@ -539,13 +564,9 @@ func (fc *ImageFileCache) DownloadAndStore(ctx context.Context, provider, scient
 		}
 
 		// Limit read size to prevent OOM from malicious or malformed responses.
-		limited := io.LimitReader(resp.Body, maxImageSize+1)
-		data, err := io.ReadAll(limited)
+		data, err := readBounded(resp.Body, "image body")
 		if err != nil {
-			return nil, fmt.Errorf("failed to read image body: %w", err)
-		}
-		if len(data) > maxImageSize {
-			return nil, fmt.Errorf("image exceeds maximum size of %d bytes", maxImageSize)
+			return nil, err
 		}
 
 		upstreamCT := resp.Header.Get("Content-Type")

@@ -759,6 +759,10 @@
         "grid": {
           "$ref": "#/$defs/DetectionsGridConfig",
           "description": "config for detections grid element"
+        },
+        "speciesfrequency": {
+          "$ref": "#/$defs/SpeciesFrequencyConfig",
+          "description": "config for species frequency element"
         }
       },
       "additionalProperties": false,
@@ -2614,6 +2618,17 @@
       "additionalProperties": false,
       "type": "object",
       "description": "SpeciesConfig represents configuration for a specific species"
+    },
+    "SpeciesFrequencyConfig": {
+      "properties": {
+        "visiblecount": {
+          "type": "integer",
+          "description": "species shown per group in full width and overall in half width: 6, 8 or 12; 0 means the default"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "SpeciesFrequencyConfig holds configuration for the species-frequency dashboard element."
     },
     "SpeciesSettings": {
       "properties": {

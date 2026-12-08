@@ -34,6 +34,7 @@ import (
 	"github.com/tphakala/birdnet-go/internal/detection"
 	"github.com/tphakala/birdnet-go/internal/errors"
 	"github.com/tphakala/birdnet-go/internal/events"
+	"github.com/tphakala/birdnet-go/internal/imageprovider"
 	"github.com/tphakala/birdnet-go/internal/logger"
 )
 
@@ -622,6 +623,8 @@ func (a *DatabaseAction) populateEventMetadata(detectionEvent events.DetectionEv
 	// unreachable from there for the typical home-LAN install, whether it is
 	// root-relative or an absolute one built from a private host. The provider URL is a
 	// public CDN address and is the only form that renders. Tracked separately.
+	// A local provider (fugleramme) has no public address, and its file:// URL would
+	// disclose the install path and break the image, so it is omitted entirely.
 	// Shared with the SSE and MQTT actions of the same detection through the
 	// detection context, so one detection costs one lookup rather than three. The
 	// helper also schedules the prefetch when nothing is cached yet, so that this
@@ -629,8 +632,8 @@ func (a *DatabaseAction) populateEventMetadata(detectionEvent events.DetectionEv
 	if a.processor != nil {
 		birdImage := getBirdImageFromCache(a.DetectionCtx, a.processor.BirdImageCache,
 			a.Result.Species.ScientificName, a.Result.Species.CommonName, a.CorrelationID)
-		if birdImage.URL != "" {
-			metadata["image_url"] = birdImage.URL
+		if publicURL := imageprovider.PublicImageURL(birdImage.URL); publicURL != "" {
+			metadata["image_url"] = publicURL
 		}
 	}
 }

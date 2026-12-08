@@ -11,6 +11,7 @@ Requires Pillow. Artwork licence: CC BY-SA 4.0.
 from __future__ import annotations
 
 import argparse
+import http.client
 import io
 import json
 import re
@@ -48,7 +49,12 @@ def fetch(url: str) -> bytes:
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 return response.read()
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (
+            urllib.error.URLError,
+            http.client.HTTPException,
+            TimeoutError,
+            OSError,
+        ) as exc:
             last_error = exc
             if attempt < RETRIES:
                 time.sleep(1)
@@ -72,7 +78,7 @@ def species_from_key(key: str) -> str | None:
 
 
 def select_variants(manifest: dict[str, dict[str, str]]) -> dict[str, str]:
-    """Pick one manifest key per species: the suffix-less variant, else the first."""
+    """Pick one manifest key per species: the suffix-less variant, else the lowest key."""
     groups: dict[str, list[str]] = {}
     for key in manifest:
         species = species_from_key(key)
@@ -145,7 +151,7 @@ def build_index(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build Fugleramme Classic thumbnails as RGBA WebP."
+        description="Build Fugleramme Classic thumbnails as WebP."
     )
     parser.add_argument("--dst", required=True, type=Path, help="output directory")
     parser.add_argument("--limit", type=int, help="process at most N species")
@@ -194,9 +200,13 @@ def main(argv: list[str] | None = None) -> int:
 
     index = build_index(args.dst, manifest, selected)
     index_path = args.dst / "index.json"
-    index_path.write_text(
+    # Write atomically: a truncated index disables the provider until the script
+    # is re-run, so an interrupted or full-disk run must keep the previous one.
+    temporary = index_path.with_name(index_path.name + ".tmp")
+    temporary.write_text(
         json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+    temporary.replace(index_path)
 
     print(f"\nok {okay}, skip {skipped}, fail {failed} — index: {index_path}")
     return 1 if failed else 0

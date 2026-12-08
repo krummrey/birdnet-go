@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"strings"
 	"time"
 
 	"github.com/tphakala/birdnet-go/internal/api"
@@ -12,9 +13,9 @@ import (
 )
 
 // initBirdImageCache sets up image providers and selects a default cache for
-// bird thumbnails. It registers wikimedia and avicommons providers into the
-// global registry, picks the preferred (or best available) provider, and
-// kicks off a background warm-up for species not yet cached.
+// bird thumbnails. It registers the wikimedia, avicommons and fugleramme
+// providers into the global registry, picks the preferred (or best available)
+// provider, and kicks off a background warm-up for species not yet cached.
 // Returns nil if no provider could be initialized.
 func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics *observability.Metrics) *imageprovider.BirdImageCache {
 	log := GetLogger()
@@ -86,6 +87,10 @@ func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProv
 // selectImageProvider picks the default image provider based on the preferred setting.
 // Falls back to avicommons, then any available provider.
 func selectImageProvider(log logger.Logger, registry *imageprovider.ImageProviderRegistry, preferred string) *imageprovider.BirdImageCache {
+	// The value comes from a hand-edited config file, so tolerate case and
+	// surrounding spaces instead of silently falling back.
+	preferred = strings.ToLower(strings.TrimSpace(preferred))
+
 	// Try preferred provider.
 	if preferred != "" && preferred != "auto" {
 		if cache, ok := registry.GetCache(preferred); ok {
