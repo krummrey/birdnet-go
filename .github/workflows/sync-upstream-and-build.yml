@@ -1,0 +1,60 @@
+name: Sync Upstream and Build Image
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Täglich um 05:30 UTC (06:30 MEZ / 07:30 MESZ)
+    - cron: '30 5 * * *'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync-and-trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fork auschecken
+        uses: actions/checkout@v4
+        with:
+          ref: species-frequency-design
+          fetch-depth: 0
+
+      - name: Upstream einbinden und prüfen
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/tphakala/birdnet-go.git
+          git fetch upstream main
+
+          BEFORE=$(git rev-parse HEAD)
+          if ! git merge --no-edit upstream/main; then
+            echo "::error::Merge-Konflikt mit upstream/main – bitte lokal auflösen."
+            git merge --abort || true
+            exit 1
+          fi
+          AFTER=$(git rev-parse HEAD)
+
+          if [ "$BEFORE" = "$AFTER" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Keine neuen Commits in upstream/main."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "sha=$AFTER" >> "$GITHUB_OUTPUT"
+            git push origin species-frequency-design
+          fi
+
+      - name: Docker-Build im Fork starten
+        # A manual run always builds, so the workflow can also rebuild after
+        # local changes when upstream has nothing new. The daily schedule only
+        # builds when the upstream merge brought in commits.
+        if: github.event_name == 'workflow_dispatch' || steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run docker-build.yml \
+            --repo "${{ github.repository }}" \
+            --ref species-frequency-design
+
