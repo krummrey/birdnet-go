@@ -34,19 +34,45 @@ jobs:
           git fetch upstream main
 
           BEFORE=$(git rev-parse HEAD)
-          if ! git merge --no-edit upstream/main; then
+          # --no-commit lets the fork's own workflow files be restored before the
+          # merge commit is created.
+          if ! git merge --no-commit --no-ff upstream/main; then
             echo "::error::Merge-Konflikt mit upstream/main – bitte lokal auflösen."
             git merge --abort || true
             exit 1
           fi
-          AFTER=$(git rev-parse HEAD)
 
-          if [ "$BEFORE" = "$AFTER" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Keine neuen Commits in upstream/main."
-          else
+          if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+            # GITHUB_TOKEN is not allowed to create or update files under
+            # .github/workflows, so pushing an upstream merge that touches them
+            # is rejected with "refusing to allow a GitHub App to create or
+            # update workflow". The integration branch owns its CI workflows,
+            # so keep the fork's copies and merge everything else from upstream.
+            if ! git diff --quiet --cached "$BEFORE" -- .github/workflows; then
+              dropped=$(git diff --cached --name-only "$BEFORE" -- .github/workflows | tr '\n' ' ')
+              echo "Keeping fork workflow files; not taking upstream changes to: $dropped"
+              git restore --source="$BEFORE" --staged --worktree -- .github/workflows
+            fi
+
+            # git restore does not delete workflow files that only upstream added,
+            # so remove those to keep the merged tree identical to the fork's.
+            while IFS= read -r workflow_file; do
+              [ -n "$workflow_file" ] && git rm -q -f -- "$workflow_file"
+            done < <(git diff --cached --name-only --diff-filter=A "$BEFORE" -- .github/workflows)
+
+            if ! git diff --quiet --cached "$BEFORE" -- .github/workflows; then
+              echo "::error::Workflow-Dateien unterscheiden sich nach dem Merge weiterhin von der Branch-Version."
+              exit 1
+            fi
+
+            git commit --no-edit
+            AFTER=$(git rev-parse HEAD)
             echo "changed=true" >> "$GITHUB_OUTPUT"
             git push origin species-frequency-design
+          else
+            AFTER=$(git rev-parse HEAD)
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Keine neuen Commits in upstream/main."
           fi
           echo "sha=$AFTER" >> "$GITHUB_OUTPUT"
 
