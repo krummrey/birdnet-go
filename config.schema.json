@@ -2816,7 +2816,7 @@
         },
         "imageprovider": {
           "type": "string",
-          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\", \"fugleramme\""
+          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\", \"fugleramme\", \"janky\""
         },
         "fallbackpolicy": {
           "type": "string",
@@ -2825,6 +2825,10 @@
         "fugleramme_thumbs_dir": {
           "type": "string",
           "description": "FuglerammeThumbsDir is the directory containing the Fugleramme thumbnails\nand their index.json. An empty value uses DefaultFuglerammeThumbsDir."
+        },
+        "janky_thumbs_dir": {
+          "type": "string",
+          "description": "JankyThumbsDir is the directory containing the Janky thumbnails and their\nindex.json. An empty value uses DefaultJankyThumbsDir."
         }
       },
       "additionalProperties": false,

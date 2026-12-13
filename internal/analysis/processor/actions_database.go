@@ -623,8 +623,9 @@ func (a *DatabaseAction) populateEventMetadata(detectionEvent events.DetectionEv
 	// unreachable from there for the typical home-LAN install, whether it is
 	// root-relative or an absolute one built from a private host. The provider URL is a
 	// public CDN address and is the only form that renders. Tracked separately.
-	// A local provider (fugleramme) has no public address, and its file:// URL would
-	// disclose the install path and break the image, so it is omitted entirely.
+	// A local provider (Fugleramme or Janky) has no public address, and its
+	// file:// URL would disclose the install path and break the image, so it is
+	// omitted entirely.
 	// Shared with the SSE and MQTT actions of the same detection through the
 	// detection context, so one detection costs one lookup rather than three. The
 	// helper also schedules the prefetch when nothing is cached yet, so that this

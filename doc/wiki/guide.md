@@ -236,9 +236,10 @@ realtime:
       debug: false # Enable debug mode for thumbnails
       summary: true # Show thumbnails on summary table
       recent: true # Show thumbnails on recent table
-      imageprovider: avicommons # auto, wikimedia, avicommons, or fugleramme
+      imageprovider: avicommons # auto, wikimedia, avicommons, fugleramme, or janky
       fallbackpolicy: none # none or all
       fugleramme_thumbs_dir: data/fugleramme-thumbs # Local Fugleramme thumbnail directory
+      janky_thumbs_dir: data/Janky-thumbs # Local Janky thumbnail directory
     summarylimit: 20 # Limit for the number of species shown in the summary table
 
   # Dynamic threshold adjustment
@@ -1375,16 +1376,25 @@ BirdNET-Go includes a web dashboard that provides visualization and management c
 ### Species Images
 
 Species thumbnails can come from Wikimedia Commons, AviCommons, or a local
-Fugleramme thumbnail directory. Select the preferred source with
+Fugleramme or Janky thumbnail directory. Select the preferred source with
 `realtime.dashboard.thumbnails.imageprovider` (`auto`, `wikimedia`, `avicommons`,
-or `fugleramme`); `fallbackpolicy: all` lets the existing fallback providers try
-when the preferred one has no image.
+`fugleramme`, or `janky`); `fallbackpolicy: all` lets the existing fallback
+providers try when the preferred one has no image.
 
 The Fugleramme provider reads pre-generated `<scientific-name>.webp` files and
 their attribution from `index.json` in
 `realtime.dashboard.thumbnails.fugleramme_thumbs_dir` (default
 `data/fugleramme-thumbs`). It makes no network requests at runtime. See the
 repository README for the thumbnail generation command and licensing details.
+
+The Janky provider uses the same directory format and reads it from
+`realtime.dashboard.thumbnails.janky_thumbs_dir` (default `data/Janky-thumbs`).
+Its thumbnails are generated from high-resolution RGBA PNGs with
+`scripts/janky-thumbs.py`, which flattens them onto the Fugleramme paper
+background.
+
+The provider selection and both thumbnail directories are read at startup, so
+changing them takes effect after a restart.
 
 ### Remote Internet Access
 

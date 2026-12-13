@@ -2,10 +2,10 @@
 
 > [!IMPORTANT]
 > This is [a fork](https://github.com/krummrey/birdnet-go) of
-> [BirdNET-Go](https://github.com/tphakala/birdnet-go). It adds an optional local
-> **Fugleramme** image provider and one standalone dashboard element,
-> **Species Frequency**, neither of which is part of upstream. Everything else is
-> upstream BirdNET-Go.
+> [BirdNET-Go](https://github.com/tphakala/birdnet-go). It adds optional local
+> **Fugleramme** and **Janky** image providers and one standalone dashboard
+> element, **Species Frequency**, none of which is part of upstream.
+> Everything else is upstream BirdNET-Go.
 
 ## Branch layout
 
@@ -15,7 +15,7 @@ integration branch combines them:
 | Branch                     | Contents                                                                                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `feat/species-frequency`   | The Species Frequency dashboard element and its bird thumbnail popup.                                                                               |
-| `feat/fugleramme-provider` | The local Fugleramme image provider.                                                                                                                |
+| `feat/fugleramme-provider` | The local Fugleramme and Janky image providers.                                                                                                     |
 | `species-frequency-design` | Integration branch: `upstream/main`, both features and the fork's CI workflows. GitHub Actions tests it and builds the image the Raspberry Pi runs. |
 
 The feature branches contain only their own change, so each can be proposed to
@@ -68,6 +68,42 @@ change to either takes effect after a restart. Because the artwork lives on
 this server, notifications, webhooks and MQTT publish no image URL for it: a
 `file://` path would be unreadable outside the server and would disclose the
 install directory. The dashboard is unaffected.
+
+## Janky species images
+
+The optional `janky` image provider serves pre-generated Janky field-guide
+thumbnails from a local directory, using the same directory format as the
+Fugleramme provider: one `<scientific-name>.webp` per species plus an
+`index.json` with attribution. It appears as its own entry in the dashboard
+image-provider selection.
+
+```yaml
+realtime:
+  dashboard:
+    thumbnails:
+      imageprovider: janky
+      fallbackpolicy: none
+      janky_thumbs_dir: data/Janky-thumbs
+```
+
+The directory defaults to `data/Janky-thumbs` and can be changed with
+`realtime.dashboard.thumbnails.janky_thumbs_dir`. As with the Fugleramme
+provider, the provider choice and the directory are read at startup, so a
+change to either takes effect after a restart. Generate the thumbnails from the
+high-resolution RGBA PNGs with the bundled script (it requires Pillow):
+
+```bash
+python3 scripts/janky-thumbs.py \
+  --src DIR_WITH_HIGH_RES_PNGS \
+  --dst data/Janky-thumbs
+```
+
+The script flattens each transparent PNG onto the same paper background as the
+Fugleramme thumbnails (`#F2EDE2`) before scaling it to a 480×480 lossless WebP;
+flattening is required to avoid a black background and dark edge fringes. The
+Janky artwork has no shared license, so attribution comes from `index.json`
+alone. Pass `--source`, `--source-url` and `--license` when generating if the
+artwork should carry an attribution.
 
 ## Species Frequency dashboard element
 

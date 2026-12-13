@@ -235,9 +235,10 @@ realtime:
       debug: false        # true to enable debug mode for image provider
       summary: true       # show thumbnails on summary table
       recent: true        # show thumbnails on recent table
-      imageprovider: avicommons # preferred image provider: avicommons, wikimedia, fugleramme, auto
+      imageprovider: avicommons # preferred image provider: avicommons, wikimedia, fugleramme, janky, auto
       fallbackpolicy: none # fallback policy: none (no fallback), all (try all available providers)
       fugleramme_thumbs_dir: data/fugleramme-thumbs # directory of the locally generated Fugleramme thumbnails
+      janky_thumbs_dir: data/Janky-thumbs # directory of the locally generated Janky thumbnails
  
   dynamicthreshold:
     enabled: true         # true to enable dynamic confidence threshold

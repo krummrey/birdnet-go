@@ -13,7 +13,7 @@ import (
 )
 
 // initBirdImageCache sets up image providers and selects a default cache for
-// bird thumbnails. It registers the wikimedia, avicommons and fugleramme
+// bird thumbnails. It registers the wikimedia, avicommons, fugleramme and janky
 // providers into the global registry, picks the preferred (or best available)
 // provider, and kicks off a background warm-up for species not yet cached.
 // Returns nil if no provider could be initialized.
@@ -61,9 +61,9 @@ func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics
 	return defaultCache
 }
 
-// registerImageProviders registers wikimedia, avicommons and fugleramme image
-// providers into the registry. Failures are logged but don't prevent other
-// providers from registering.
+// registerImageProviders registers wikimedia, avicommons, fugleramme and janky
+// image providers into the registry. Failures are logged but don't prevent
+// other providers from registering.
 func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProviderRegistry, ds datastore.Interface, metrics *observability.Metrics) {
 	if _, err := registry.GetOrRegister("wikimedia", func() (*imageprovider.BirdImageCache, error) {
 		return imageprovider.CreateDefaultCache(metrics, ds)
@@ -81,6 +81,12 @@ func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProv
 		return imageprovider.CreateFuglerammeCache(metrics, ds)
 	}); err != nil {
 		log.Error("failed to register fugleramme provider", logger.Error(err))
+	}
+
+	if _, err := registry.GetOrRegister("janky", func() (*imageprovider.BirdImageCache, error) {
+		return imageprovider.CreateJankyCache(metrics, ds)
+	}); err != nil {
+		log.Error("failed to register janky provider", logger.Error(err))
 	}
 }
 

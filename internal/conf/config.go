@@ -160,16 +160,24 @@ func (a *AudioSettings) HasFfmpegVersion() bool {
 // thumbnails and the index.json that describes their attribution.
 const DefaultFuglerammeThumbsDir = "data/fugleramme-thumbs"
 
+// DefaultJankyThumbsDir is the default directory holding the Janky thumbnails
+// and the index.json that describes their attribution.
+const DefaultJankyThumbsDir = "data/Janky-thumbs"
+
 type Thumbnails struct {
 	Debug          bool   `yaml:"debug" json:"debug"`                   // true to enable debug mode
 	Summary        bool   `yaml:"summary" json:"summary"`               // show thumbnails on summary table
 	Recent         bool   `yaml:"recent" json:"recent"`                 // show thumbnails on recent table
-	ImageProvider  string `yaml:"imageprovider" json:"imageProvider"`   // preferred image provider: "auto", "wikimedia", "avicommons", "fugleramme"
+	ImageProvider  string `yaml:"imageprovider" json:"imageProvider"`   // preferred image provider: "auto", "wikimedia", "avicommons", "fugleramme", "janky"
 	FallbackPolicy string `yaml:"fallbackpolicy" json:"fallbackPolicy"` // fallback policy: "none", "all" - try all available providers if preferred fails
 
 	// FuglerammeThumbsDir is the directory containing the Fugleramme thumbnails
 	// and their index.json. An empty value uses DefaultFuglerammeThumbsDir.
 	FuglerammeThumbsDir string `yaml:"fugleramme_thumbs_dir" mapstructure:"fugleramme_thumbs_dir" json:"fuglerammeThumbsDir"`
+
+	// JankyThumbsDir is the directory containing the Janky thumbnails and their
+	// index.json. An empty value uses DefaultJankyThumbsDir.
+	JankyThumbsDir string `yaml:"janky_thumbs_dir" mapstructure:"janky_thumbs_dir" json:"jankyThumbsDir"`
 }
 
 // Temperature unit constants for display preference

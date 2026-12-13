@@ -52,12 +52,12 @@ BirdNET-Go follows **Privacy by Design** principles:
 - **Purpose**: Display bird photos in the web dashboard
 - **Privacy**: Read-only requests, no personal data transmitted
 
-**Local Fugleramme Thumbnails** (optional):
+**Local Thumbnail Providers** (optional):
 
-- **Fugleramme**: Reads pre-generated bird thumbnails from a local directory
-- **Data sent**: None at runtime; the provider only reads local files
+- **Fugleramme and Janky**: Read pre-generated bird thumbnails from a local directory
+- **Data sent**: None at runtime; the providers only read local files
 - **Purpose**: Display bird photos in the web dashboard without an image-service request
-- **Setup**: Generate the thumbnails separately with the bundled script; artwork is CC BY-SA 4.0 and attribution is read from the local `index.json`
+- **Setup**: Generate the thumbnails separately with the bundled scripts; the Fugleramme artwork is CC BY-SA 4.0, the Janky artwork has no shared license, and attribution is read from the local `index.json`
 
 ### Optional External Integrations (Require User Configuration)
 
@@ -205,11 +205,11 @@ BirdNET-Go uses a **unique System ID** for correlating error reports:
 - **Data flow**: Inbound only (bird photos)
 - **Encryption**: HTTPS
 
-**Local Fugleramme Thumbnails** (optional):
+**Local Thumbnail Providers** (optional):
 
-- **Service**: Local files only; no external image service is contacted at runtime
+- **Service**: Local files only (Fugleramme and Janky); no external image service is contacted at runtime
 - **Data flow**: None (the configured thumbnail directory is read from disk)
-- **Setup**: The thumbnails are created separately with the bundled script
+- **Setup**: The thumbnails are created separately with the bundled scripts
 
 ### User-Configured Integrations
 
