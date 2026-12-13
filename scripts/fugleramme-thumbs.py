@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import http.client
-import io
 import json
 import re
 import sys
@@ -22,7 +21,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath
 
-from PIL import Image, ImageFilter, ImageOps
+from thumb_common import make_thumbnail, output_name, save_thumbnail, write_index
 
 MANIFEST_URL = (
     "https://raw.githubusercontent.com/arnegiacomo/fugleramme/main/"
@@ -33,8 +32,6 @@ IMAGE_BASE = (
     "assets/artwork/classic/"
 )
 LICENSE = "CC BY-SA 4.0"
-THUMB_SIZE = 480
-PAPER = (242, 237, 226)
 USER_AGENT = "birdnet-go-fugleramme-thumbnailer/1.0"
 TIMEOUT_SECONDS = 30
 RETRIES = 1
@@ -90,42 +87,6 @@ def select_variants(manifest: dict[str, dict[str, str]]) -> dict[str, str]:
         preferred = [key for key in keys if PurePosixPath(key).stem == species]
         selected[species] = preferred[0] if preferred else min(keys)
     return selected
-
-
-def output_name(species: str) -> str:
-    """Return the destination file name for a species."""
-    return f"{species.lower().replace(' ', '-')}.webp"
-
-
-def make_thumbnail(data: bytes) -> Image.Image:
-    """Fit the image centred on an opaque paper square without cropping or upscaling."""
-    with Image.open(io.BytesIO(data)) as source:
-        source.load()
-        image = ImageOps.exif_transpose(source).convert("RGBA")
-
-    # Flatten onto opaque paper before resizing: LANCZOS would otherwise blend
-    # in the RGB values of fully transparent pixels and leave a dark fringe.
-    flattened = Image.new("RGBA", image.size, (*PAPER, 255))
-    flattened.alpha_composite(image)
-    image = flattened.convert("RGB")
-
-    image.thumbnail((THUMB_SIZE, THUMB_SIZE), Image.Resampling.LANCZOS)
-
-    canvas = Image.new("RGB", (THUMB_SIZE, THUMB_SIZE), PAPER)
-    offset = ((THUMB_SIZE - image.width) // 2, (THUMB_SIZE - image.height) // 2)
-    canvas.paste(image, offset)
-
-    return canvas.filter(
-        ImageFilter.UnsharpMask(radius=1.0, percent=100, threshold=3)
-    )
-
-
-def save_thumbnail(image: Image.Image, path: Path) -> None:
-    """Write an opaque WebP atomically so an interrupted run leaves no partial file."""
-    temporary = path.with_name(path.name + ".tmp")
-    # Lossless keeps the flat paper background exactly at PAPER; lossy shifts it.
-    image.save(temporary, "WEBP", lossless=True, method=6)
-    temporary.replace(path)
 
 
 def build_index(
@@ -198,15 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ok    {filename}")
         okay += 1
 
-    index = build_index(args.dst, manifest, selected)
-    index_path = args.dst / "index.json"
-    # Write atomically: a truncated index disables the provider until the script
-    # is re-run, so an interrupted or full-disk run must keep the previous one.
-    temporary = index_path.with_name(index_path.name + ".tmp")
-    temporary.write_text(
-        json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    temporary.replace(index_path)
+    index_path = write_index(args.dst, build_index(args.dst, manifest, selected))
 
     print(f"\nok {okay}, skip {skipped}, fail {failed} — index: {index_path}")
     return 1 if failed else 0

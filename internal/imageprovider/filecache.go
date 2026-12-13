@@ -504,8 +504,9 @@ func (fc *ImageFileCache) DownloadAndStore(ctx context.Context, provider, scient
 	key := provider + "/" + normalizeSpeciesName(scientificName)
 
 	result, err, _ := fc.sfGroup.Do(key, func() (any, error) {
-		// Local providers (fugleramme) use file:// URLs so their thumbnails are
-		// copied through the same cache and proxy path as downloaded images.
+		// Local providers (Fugleramme or Janky) use file:// URLs so their
+		// thumbnails are copied through the same cache and proxy path as
+		// downloaded images.
 		if localPath, ok := localImagePath(imageURL); ok {
 			data, readErr := readLocalImage(localPath)
 			if readErr != nil {
