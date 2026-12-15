@@ -39,7 +39,7 @@ func TestDownloadAndStore_LocalFile(t *testing.T) {
 
 	cache := NewImageFileCache(filepath.Join(t.TempDir(), "cache"))
 
-	storedPath, contentType, err := cache.DownloadAndStore(t.Context(), fuglerammeProviderName, "Turdus merula", localThumbsFileURL(sourcePath))
+	storedPath, contentType, err := cache.DownloadAndStore(t.Context(), "fugleramme", "Turdus merula", localThumbsFileURL(sourcePath))
 	require.NoError(t, err)
 	assert.Equal(t, "image/webp", contentType)
 
@@ -65,7 +65,7 @@ func TestLocalThumbsProviderRejectsEscapingNames(t *testing.T) {
 	require.NoError(t, os.Mkdir(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(parent, "secret.webp"), webpBytes, 0o600))
 
-	provider, err := NewJankyProvider(dir)
+	provider, err := NewLocalThumbsProvider("janky", dir)
 	require.NoError(t, err)
 
 	for _, name := range []string{"../secret", "..", "a/b"} {

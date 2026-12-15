@@ -241,16 +241,18 @@ func (b *BirdImage) GetTTL() time.Duration {
 // errors from goroutines that outlive the DB connection. All goroutine spawns MUST use
 // tryGo() instead of bare wg.Go() to prevent Add-after-Wait panics.
 type BirdImageCache struct {
-	provider     atomic.Pointer[ImageProvider] // Atomic pointer for lock-free concurrent access
-	providerName string                        // Added: Name of the provider (e.g., "wikimedia")
-	dataMap      sync.Map
-	metrics      *metrics.ImageProviderMetrics
-	debug        bool
-	store        datastore.Interface
-	fileCache    *ImageFileCache
-	quit         chan struct{} // Channel to signal shutdown
-	closeMu      sync.Mutex    // Guards closed + wg.Go atomicity in tryGo to prevent Add-after-Wait panic
-	closed       atomic.Bool   // Set during shutdown to reject new DB operations
+	provider          atomic.Pointer[ImageProvider] // Atomic pointer for lock-free concurrent access
+	providerName      string                        // Added: Name of the provider (e.g., "wikimedia")
+	preferredProvider atomic.Value                  // string: preferred provider name (""/"auto" = default)
+	requestedProvider atomic.Value                  // string: last requested provider name, for logging
+	dataMap           sync.Map
+	metrics           *metrics.ImageProviderMetrics
+	debug             bool
+	store             datastore.Interface
+	fileCache         *ImageFileCache
+	quit              chan struct{} // Channel to signal shutdown
+	closeMu           sync.Mutex    // Guards closed + wg.Go atomicity in tryGo to prevent Add-after-Wait panic
+	closed            atomic.Bool   // Set during shutdown to reject new DB operations
 	// dbCorrupted is latched the first time the datastore reports a SQLite
 	// corruption error ("database disk image is malformed"). Once latched,
 	// loadFromDBCache, saveToDB and loadCachedImages all return ErrCacheMiss
@@ -323,6 +325,49 @@ func (c *BirdImageCache) GetFileCache() *ImageFileCache {
 // GetProviderName returns the name of the primary image provider (e.g. "wikimedia").
 func (c *BirdImageCache) GetProviderName() string {
 	return c.providerName
+}
+
+// SetPreferredProvider sets the provider name to prefer for lookups. An empty
+// string or "auto" means "use the default provider". The preference is applied
+// on the next lookup.
+func (c *BirdImageCache) SetPreferredProvider(name string) {
+	c.preferredProvider.Store(strings.ToLower(strings.TrimSpace(name)))
+}
+
+// preferredProviderName returns the configured provider preference.
+func (c *BirdImageCache) preferredProviderName() string {
+	v, _ := c.preferredProvider.Load().(string)
+	return v
+}
+
+// activeProviderCache returns the cache that should serve lookups right now.
+// It honors the runtime-preferred provider (hot-switched via settings) and
+// falls back to this cache when no matching provider is available.
+func (c *BirdImageCache) activeProviderCache() *BirdImageCache {
+	preferred := c.preferredProviderName()
+	if preferred == "" || preferred == "auto" || preferred == c.providerName {
+		return c
+	}
+	registry := c.GetRegistry()
+	if registry == nil {
+		return c
+	}
+	if cache, ok := registry.GetCache(preferred); ok && cache != nil {
+		if last, _ := c.requestedProvider.Load().(string); last != preferred {
+			c.requestedProvider.Store(preferred)
+			GetLogger().Info("Using preferred image provider",
+				logger.String("provider", preferred),
+				logger.String("default_provider", c.providerName))
+		}
+		return cache
+	}
+	if last, _ := c.requestedProvider.Load().(string); last != preferred {
+		c.requestedProvider.Store(preferred)
+		GetLogger().Warn("Preferred image provider not available, using default",
+			logger.String("preferred", preferred),
+			logger.String("default_provider", c.providerName))
+	}
+	return c
 }
 
 // proxyImagePathPrefix is the route prefix ProxyImageURL builds on.
@@ -1393,18 +1438,19 @@ func (c *BirdImageCache) Get(scientificName string) (BirdImage, error) {
 // per-species initialization lock and is passed to providers that implement
 // FetchWithContext.
 func (c *BirdImageCache) GetWithContext(ctx context.Context, scientificName string) (BirdImage, error) {
+	active := c.activeProviderCache()
 	if scientificName == "" {
-		return BirdImage{}, imageNotFoundFor("", c.providerName, "get_empty_name")
+		return BirdImage{}, imageNotFoundFor("", active.providerName, "get_empty_name")
 	}
 
 	log := GetLogger().With(
-		logger.String("provider", c.providerName),
+		logger.String("provider", active.providerName),
 		logger.String("scientific_name", scientificName))
 	log.Debug("Get image request received")
 
-	img, foundInCache, err := c.tryInitialize(ctx, scientificName)
+	img, foundInCache, err := active.tryInitialize(ctx, scientificName)
 	if err != nil {
-		c.logInitializeError(err, scientificName, log)
+		active.logInitializeError(err, scientificName, log)
 		// If every provider has already been exhausted for this species
 		// within the TTL window, short-circuit the fallback chain instead
 		// of re-querying each fallback's database and provider on every
@@ -1418,11 +1464,11 @@ func (c *BirdImageCache) GetWithContext(ctx context.Context, scientificName stri
 		// provider initialization errors) must NOT be silently converted
 		// into a 15-minute "not found" response: those should still try
 		// the fallback chain so a working provider can serve the request.
-		if errors.Is(err, ErrImageNotFound) && c.isSpeciesExhausted(scientificName) {
+		if errors.Is(err, ErrImageNotFound) && active.isSpeciesExhausted(scientificName) {
 			log.Debug("Species already exhausted by all providers, skipping fallback chain")
-			return c.synthesizeExhaustedResponse(scientificName)
+			return active.synthesizeExhaustedResponse(scientificName)
 		}
-		if fallbackImg, found := c.tryFallbackOnGetError(ctx, err, scientificName, log); found {
+		if fallbackImg, found := active.tryFallbackOnGetError(ctx, err, scientificName, log); found {
 			return fallbackImg, nil
 		}
 		return BirdImage{}, err
@@ -1430,8 +1476,8 @@ func (c *BirdImageCache) GetWithContext(ctx context.Context, scientificName stri
 
 	if foundInCache {
 		log.Debug("Image found in cache, returning cached result")
-		if c.metrics != nil {
-			c.metrics.IncrementCacheHits()
+		if active.metrics != nil {
+			active.metrics.IncrementCacheHits()
 		}
 		return img, nil
 	}
@@ -1464,7 +1510,8 @@ func (c *BirdImageCache) backgroundContext() context.Context {
 // waiting for that fetch, which is the whole point: waiting is what blocked the
 // request path.
 func (c *BirdImageCache) GetCached(scientificName string) (img BirdImage, found, negative bool) {
-	img, found, negative = c.getCachedLocal(scientificName)
+	active := c.activeProviderCache()
+	img, found, negative = active.getCachedLocal(scientificName)
 	if found || !negative {
 		return img, found, negative
 	}
@@ -1486,7 +1533,7 @@ func (c *BirdImageCache) GetCached(scientificName string) (img BirdImage, found,
 	var fallbackImg BirdImage
 	var fallbackFound bool
 	registry.RangeProviders(func(name string, other *BirdImageCache) bool {
-		if other == nil || name == c.providerName {
+		if other == nil || name == active.providerName {
 			return true
 		}
 		// getCachedLocal, not GetCached: the sweep must not recurse back into
@@ -1505,7 +1552,7 @@ func (c *BirdImageCache) GetCached(scientificName string) (img BirdImage, found,
 	// whole chain has actually run to completion, makes "no image" definitive.
 	// Otherwise report indeterminate so the caller schedules a prefetch, which runs
 	// the full chain including the fallbacks.
-	if c.isSpeciesExhausted(scientificName) {
+	if active.isSpeciesExhausted(scientificName) {
 		return BirdImage{}, false, true
 	}
 	return BirdImage{}, false, false
@@ -1650,22 +1697,23 @@ func (c *BirdImageCache) getCachedLocal(scientificName string) (img BirdImage, f
 // It returns true when a prefetch is now in flight for the species (whether scheduled
 // by this call or already running).
 func (c *BirdImageCache) PrefetchAsync(scientificName string) bool {
+	active := c.activeProviderCache()
 	if scientificName == "" {
 		return false
 	}
-	if c.closed.Load() {
+	if active.closed.Load() {
 		return false
 	}
 	// A cache assembled outside InitCache (only tests do this) has neither the
 	// bounding semaphore nor the cancellable parent context, so a prefetch there
 	// would be unbounded and un-stoppable. Decline rather than degrade.
-	if c.prefetchSem == nil || c.bgCtx == nil {
+	if active.prefetchSem == nil || active.bgCtx == nil {
 		return false
 	}
 	// The previous attempt failed too recently to be worth repeating. Without
 	// this the client's retry schedule became the provider retry schedule, since
 	// nothing but a not-found answer was ever recorded.
-	if c.recentlyAttempted(scientificName) {
+	if active.recentlyAttempted(scientificName) {
 		return false
 	}
 
@@ -1673,17 +1721,17 @@ func (c *BirdImageCache) PrefetchAsync(scientificName string) bool {
 	// second caller be told "already queued" by the very registration that is about to
 	// be rolled back for exceeding the cap, so the species would be reported as in
 	// flight while nothing ran.
-	if c.prefetchQueued.Add(1) > maxQueuedPrefetches {
-		c.prefetchQueued.Add(-1)
+	if active.prefetchQueued.Add(1) > maxQueuedPrefetches {
+		active.prefetchQueued.Add(-1)
 		GetLogger().Debug("Prefetch queue is full, dropping request",
-			logger.String("provider", c.providerName),
+			logger.String("provider", active.providerName),
 			logger.String("scientific_name", scientificName),
 			logger.Int("max_queued", maxQueuedPrefetches))
 		return false
 	}
 
-	if _, alreadyQueued := c.prefetching.LoadOrStore(scientificName, struct{}{}); alreadyQueued {
-		c.prefetchQueued.Add(-1)
+	if _, alreadyQueued := active.prefetching.LoadOrStore(scientificName, struct{}{}); alreadyQueued {
+		active.prefetchQueued.Add(-1)
 		return true
 	}
 
@@ -1693,16 +1741,16 @@ func (c *BirdImageCache) PrefetchAsync(scientificName string) bool {
 		logger.String("provider", c.providerName),
 		logger.String("scientific_name", scientificName))
 
-	scheduled := c.tryGo(func() {
+	scheduled := active.tryGo(func() {
 		defer func() {
-			c.prefetchQueued.Add(-1)
-			c.prefetching.Delete(scientificName)
+			active.prefetchQueued.Add(-1)
+			active.prefetching.Delete(scientificName)
 		}()
-		c.runPrefetch(scientificName, log)
+		active.runPrefetch(scientificName, log)
 	})
 	if !scheduled {
-		c.prefetchQueued.Add(-1)
-		c.prefetching.Delete(scientificName)
+		active.prefetchQueued.Add(-1)
+		active.prefetching.Delete(scientificName)
 		return false
 	}
 	return true

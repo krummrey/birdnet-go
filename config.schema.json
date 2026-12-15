@@ -2801,19 +2801,15 @@
         },
         "imageprovider": {
           "type": "string",
-          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\", \"fugleramme\", \"janky\""
+          "description": "preferred image provider: \"auto\", \"wikimedia\", \"avicommons\", or a discovered local provider name"
         },
         "fallbackpolicy": {
           "type": "string",
           "description": "fallback policy: \"none\", \"all\" - try all available providers if preferred fails"
         },
-        "fugleramme_thumbs_dir": {
+        "local_thumbs_dir": {
           "type": "string",
-          "description": "FuglerammeThumbsDir is the directory containing the Fugleramme thumbnails\nand their index.json. An empty value uses DefaultFuglerammeThumbsDir."
-        },
-        "janky_thumbs_dir": {
-          "type": "string",
-          "description": "JankyThumbsDir is the directory containing the Janky thumbnails and their\nindex.json. An empty value uses DefaultJankyThumbsDir."
+          "description": "LocalThumbsDir is the root directory scanned for local thumbnail\nproviders. Each immediate subdirectory that contains an index.json is\nregistered as a provider named after the folder. An empty value uses\nDefaultLocalThumbsDir."
         }
       },
       "additionalProperties": false,

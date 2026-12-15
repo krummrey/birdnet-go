@@ -27,10 +27,11 @@ const (
 // localThumbsIndexEntry mirrors one entry of the index.json written by the
 // thumbnail generator scripts.
 type localThumbsIndexEntry struct {
-	Filename string `json:"filename"`
-	Source   string `json:"source"`
-	URL      string `json:"url"`
-	License  string `json:"license"`
+	Filename   string `json:"filename"`
+	Source     string `json:"source"`
+	URL        string `json:"url"`
+	License    string `json:"license"`
+	LicenseURL string `json:"license_url,omitempty"`
 }
 
 // LocalThumbsProvider serves thumbnails from a local directory populated by a
@@ -41,20 +42,15 @@ type LocalThumbsProvider struct {
 	dir  string
 	// entries is keyed by lowercased filename.
 	entries map[string]localThumbsIndexEntry
-	// fallbackLicenseName and fallbackLicenseURL describe the artwork's shared
-	// license, used for files copied in without an index entry. A provider
-	// without a known license leaves both empty.
-	fallbackLicenseName string
-	fallbackLicenseURL  string
 }
 
-// newLocalThumbsProvider loads index.json from dir and returns a provider named
+// NewLocalThumbsProvider loads index.json from dir and returns a provider named
 // name for the thumbnails beside it.
 //
 // A directory without an index is not an error: the artwork is generated
 // locally and optional, so a stock install that never ran a generator gets an
 // empty provider instead of a startup failure.
-func newLocalThumbsProvider(name, dir, fallbackLicenseName, fallbackLicenseURL string) (*LocalThumbsProvider, error) {
+func NewLocalThumbsProvider(name, dir string) (*LocalThumbsProvider, error) {
 	log := GetLogger().With(logger.String("provider", name))
 
 	absDir, err := filepath.Abs(dir)
@@ -79,11 +75,9 @@ func newLocalThumbsProvider(name, dir, fallbackLicenseName, fallbackLicenseURL s
 		logger.String("directory", absDir),
 		logger.Int("index_entries", len(entries)))
 	return &LocalThumbsProvider{
-		name:                name,
-		dir:                 absDir,
-		entries:             entries,
-		fallbackLicenseName: fallbackLicenseName,
-		fallbackLicenseURL:  fallbackLicenseURL,
+		name:    name,
+		dir:     absDir,
+		entries: entries,
 	}, nil
 }
 
@@ -188,6 +182,21 @@ func localThumbsFileURL(path string) string {
 	return (&url.URL{Scheme: "file", Path: slashPath}).String()
 }
 
+// knownLicenseURL returns a canonical URL for licenses we recognize, so
+// index.json files that only record a license name still provide a link.
+func knownLicenseURL(name string) string {
+	switch strings.TrimSpace(name) {
+	case "CC BY-SA 4.0":
+		return "https://creativecommons.org/licenses/by-sa/4.0/"
+	case "CC BY 4.0":
+		return "https://creativecommons.org/licenses/by/4.0/"
+	case "CC0", "CC0 1.0", "Public Domain":
+		return "https://creativecommons.org/publicdomain/zero/1.0/"
+	default:
+		return ""
+	}
+}
+
 // Fetch returns the local thumbnail and attribution for a scientific name.
 func (p *LocalThumbsProvider) Fetch(scientificName string) (BirdImage, error) {
 	log := GetLogger().With(
@@ -261,22 +270,17 @@ func (p *LocalThumbsProvider) lookup(scientificName string) (BirdImage, bool, er
 		return BirdImage{}, false, nil
 	}
 
-	// Attribution comes from the index; a file copied in by hand has none, so
-	// fall back to the artwork's shared license when the provider has one. An
-	// entry that names a different license must not link the fallback one.
+	// Attribution comes from the index; a file copied in by hand has none.
 	entry := p.entries[filename]
-	licenseName := entry.License
-	licenseURL := p.fallbackLicenseURL
-	if licenseName == "" {
-		licenseName = p.fallbackLicenseName
-	} else if licenseName != p.fallbackLicenseName {
-		licenseURL = ""
+	licenseURL := entry.LicenseURL
+	if licenseURL == "" {
+		licenseURL = knownLicenseURL(entry.License)
 	}
 
 	return BirdImage{
 		URL:            localThumbsFileURL(path),
 		ScientificName: scientificName,
-		LicenseName:    licenseName,
+		LicenseName:    entry.License,
 		LicenseURL:     licenseURL,
 		AuthorName:     entry.Source,
 		AuthorURL:      entry.URL,
