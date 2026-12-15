@@ -88,6 +88,15 @@ const (
 	// because the common case is a fast provider hit; a species queued behind the
 	// provider's rate limiter simply needs more than one retry.
 	ImagePendingRetryAfterSeconds = 5
+
+	// localImageCacheControl is used for thumbnails served straight from a local
+	// provider directory. Those files can be regenerated in place, so the browser
+	// must revalidate instead of keeping the bytes for 30 days.
+	localImageCacheControl = "public, no-cache"
+
+	// localImageNotFoundCacheControl is short because a local provider directory
+	// can gain a thumbnail at any time.
+	localImageNotFoundCacheControl = "public, max-age=60"
 )
 
 // isClipNotFoundErr reports whether err indicates the audio clip or its parent
@@ -4007,6 +4016,17 @@ func (c *Handler) GetSpeciesImageInfo(ctx echo.Context) error {
 		return c.HandleError(ctx, ErrImageProviderNotAvailable, "Image service unavailable", http.StatusServiceUnavailable)
 	}
 
+	// Local providers resolve attribution from their index, so read it straight
+	// from the provider instead of waiting for the cache to copy the file.
+	if cache.IsLocalProvider() {
+		img, _, found := cache.GetLocalImage(scientificName)
+		if !found {
+			return c.respondLocalImageNotFound(ctx)
+		}
+		ctx.Response().Header().Set("Cache-Control", localImageCacheControl)
+		return ctx.JSON(http.StatusOK, imageInfoFields(&img))
+	}
+
 	birdImage, found, negative := cache.GetCached(scientificName)
 	switch {
 	case negative:
@@ -4018,13 +4038,19 @@ func (c *Handler) GetSpeciesImageInfo(ctx echo.Context) error {
 
 	ctx.Response().Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ImageCacheSeconds))
 
-	return ctx.JSON(http.StatusOK, map[string]string{
-		"authorName":     birdImage.AuthorName,
-		"authorURL":      birdImage.AuthorURL,
-		"licenseName":    birdImage.LicenseName,
-		"licenseURL":     birdImage.LicenseURL,
-		"sourceProvider": birdImage.SourceProvider,
-	})
+	return ctx.JSON(http.StatusOK, imageInfoFields(&birdImage))
+}
+
+// imageInfoFields is the attribution payload shared by the DB-backed and local
+// image info paths.
+func imageInfoFields(img *imageprovider.BirdImage) map[string]string {
+	return map[string]string{
+		"authorName":     img.AuthorName,
+		"authorURL":      img.AuthorURL,
+		"licenseName":    img.LicenseName,
+		"licenseURL":     img.LicenseURL,
+		"sourceProvider": img.SourceProvider,
+	}
 }
 
 // respondImageNotFound answers "this species has no image", cacheable by the browser.
@@ -4033,6 +4059,14 @@ func (c *Handler) GetSpeciesImageInfo(ctx echo.Context) error {
 // served from the browser's own HTTP cache without reaching the network.
 func (c *Handler) respondImageNotFound(ctx echo.Context) error {
 	ctx.Response().Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", NotFoundCacheSeconds))
+	return c.HandleError(ctx, imageprovider.ErrImageNotFound, "Image not found for species", http.StatusNotFound)
+}
+
+// respondLocalImageNotFound answers a miss from a local provider directory. The
+// generic 404 is cached for a day, which is too long here: a thumbnail
+// generator can drop a new file into the directory at any time.
+func (c *Handler) respondLocalImageNotFound(ctx echo.Context) error {
+	ctx.Response().Header().Set("Cache-Control", localImageNotFoundCacheControl)
 	return c.HandleError(ctx, imageprovider.ErrImageNotFound, "Image not found for species", http.StatusNotFound)
 }
 
@@ -4108,6 +4142,22 @@ func (c *Handler) ServeSpeciesImageProxy(ctx echo.Context) error {
 		return c.HandleError(ctx, ErrImageProviderNotAvailable, "Image service unavailable", http.StatusServiceUnavailable)
 	}
 
+	// Local providers read their thumbnails from a directory on this machine, so
+	// serve the file directly instead of copying it into the image file cache.
+	// That directory is the source of truth: a species without a file there is a
+	// miss, not a reason to serve an older cached copy.
+	if cache.IsLocalProvider() {
+		img, path, found := cache.GetLocalImage(scientificName)
+		if !found {
+			return c.respondLocalImageNotFound(ctx)
+		}
+		c.LogDebugIfEnabled("Serving local provider image directly",
+			logger.String("scientific_name", scientificName),
+			logger.String("provider", img.SourceProvider),
+			logger.String("path", path))
+		return c.serveLocalImageFile(ctx, path, imageprovider.ContentTypeForPath(path))
+	}
+
 	// Cached-only lookup: never contacts a provider, so this cannot block.
 	birdImage, found, negative := cache.GetCached(scientificName)
 	switch {
@@ -4163,6 +4213,22 @@ func (c *Handler) ServeSpeciesImageProxy(ctx echo.Context) error {
 // serveImageFile serves a cached image file with appropriate cache headers.
 // http.ServeContent handles Last-Modified, If-Modified-Since, and If-None-Match natively.
 func (c *Handler) serveImageFile(ctx echo.Context, filePath, contentType string) error {
+	return c.serveImageFileWithCacheControl(ctx, filePath, contentType,
+		fmt.Sprintf("public, max-age=%d", ImageCacheSeconds))
+}
+
+// serveLocalImageFile serves a thumbnail straight from a local provider
+// directory. Those files can be regenerated in place and are cheap to read, so
+// the browser revalidates on every request instead of keeping the bytes for
+// ImageCacheSeconds.
+func (c *Handler) serveLocalImageFile(ctx echo.Context, filePath, contentType string) error {
+	return c.serveImageFileWithCacheControl(ctx, filePath, contentType, localImageCacheControl)
+}
+
+// serveImageFileWithCacheControl serves an image file with the given
+// Cache-Control header. http.ServeContent handles Last-Modified,
+// If-Modified-Since, and If-None-Match natively.
+func (c *Handler) serveImageFileWithCacheControl(ctx echo.Context, filePath, contentType, cacheControl string) error {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return c.HandleError(ctx, err, "Failed to open cached image", http.StatusInternalServerError)
@@ -4182,7 +4248,7 @@ func (c *Handler) serveImageFile(ctx echo.Context, filePath, contentType string)
 	// stay publicly cacheable even in Private Mode. Unlike the spectrogram/audio
 	// serves they are intentionally NOT routed through mediaCacheVisibility()
 	// (GHSA-c7jx-552f-94hh); this "public" is deliberate, not a missed site.
-	ctx.Response().Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ImageCacheSeconds))
+	ctx.Response().Header().Set("Cache-Control", cacheControl)
 
 	// ETag based on modification time and size
 	etag := fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size())

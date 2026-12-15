@@ -94,6 +94,15 @@ type ImageProvider interface {
 	Fetch(scientificName string) (BirdImage, error)
 }
 
+// LocalImageProvider is implemented by image providers that serve thumbnails
+// from a directory on this machine. The image proxy serves those files directly
+// and never copies them into the image file cache.
+type LocalImageProvider interface {
+	// LocalImagePath returns the image, the file that holds it, and whether the
+	// provider directory has a thumbnail for the scientific name.
+	LocalImagePath(scientificName string) (BirdImage, string, bool)
+}
+
 // ProviderStatusChecker defines an interface for checking if a provider should actively
 // perform operations (like cache refreshes) without requiring full initialization.
 // This allows providers to be registered for UI discovery while being operationally inactive.
@@ -323,6 +332,33 @@ func (c *BirdImageCache) GetFileCache() *ImageFileCache {
 // GetProviderName returns the name of the primary image provider (e.g. "wikimedia").
 func (c *BirdImageCache) GetProviderName() string {
 	return c.providerName
+}
+
+// IsLocalProvider reports whether the active provider serves its thumbnails
+// from a directory on this machine.
+func (c *BirdImageCache) IsLocalProvider() bool {
+	provider, err := c.getProvider()
+	if err != nil {
+		return false
+	}
+	_, ok := provider.(LocalImageProvider)
+	return ok
+}
+
+// GetLocalImage resolves a species against the active provider when it serves
+// thumbnails from a local directory. The returned file can be served directly;
+// found is false when the provider is not local or holds no thumbnail for the
+// species.
+func (c *BirdImageCache) GetLocalImage(scientificName string) (BirdImage, string, bool) {
+	provider, err := c.getProvider()
+	if err != nil {
+		return BirdImage{}, "", false
+	}
+	local, ok := provider.(LocalImageProvider)
+	if !ok {
+		return BirdImage{}, "", false
+	}
+	return local.LocalImagePath(scientificName)
 }
 
 // proxyImagePathPrefix is the route prefix ProxyImageURL builds on.
@@ -1774,6 +1810,12 @@ func (c *BirdImageCache) runPrefetch(scientificName string, log logger.Logger) {
 		provider = c.providerName
 	}
 
+	// Local providers serve straight from their directory, so there are no bytes
+	// to fetch. Copying them here would only duplicate the artwork on disk.
+	if _, ok := localImagePath(img.URL); ok {
+		return
+	}
+
 	// storeSuccessfulFetch already downloads the bytes for a freshly fetched image,
 	// so only download here when the file is actually missing or stale. Without this
 	// check a cache hit in GetWithContext would re-download on every prefetch.
@@ -2048,6 +2090,12 @@ func (c *BirdImageCache) downloadImageToFileCache(scientificName string, img *Bi
 	provider := img.SourceProvider
 	if provider == "" {
 		provider = c.providerName
+	}
+
+	// Local providers serve straight from their directory, so there is nothing to
+	// copy into the file cache.
+	if _, ok := localImagePath(img.URL); ok {
+		return
 	}
 
 	if _, _, err := c.fileCache.DownloadAndStore(c.backgroundContext(), provider, scientificName, img.URL); err != nil {

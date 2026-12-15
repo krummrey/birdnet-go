@@ -1857,3 +1857,106 @@ func TestAudioETagInvalidatesStaleCache(t *testing.T) {
 		"Stale ETag + Range should return 206 (fresh partial content), not 304")
 	assert.Equal(t, 100, rec4.Body.Len(), "Partial content should be 100 bytes")
 }
+
+// localProviderImageBytes is the smallest byte sequence http.DetectContentType
+// recognises as WebP, so fixtures match their .webp extension.
+var localProviderImageBytes = []byte("RIFF\x00\x00\x00\x00WEBPVP8 ")
+
+// writeLocalProviderFixture creates a local thumbnail directory with an index
+// and one image, the shape both the Janky and Fugleramme providers read.
+func writeLocalProviderFixture(t *testing.T) string {
+	t.Helper()
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(
+		filepath.Join(dir, "turdus-merula.webp"), localProviderImageBytes, 0o600))
+
+	index, err := json.Marshal([]map[string]string{{
+		"filename": "turdus-merula.webp",
+		"source":   "Janky",
+		"url":      "https://example.com/janky/turdus-merula",
+		"license":  "CC BY 4.0",
+	}})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "index.json"), index, 0o600))
+
+	return dir
+}
+
+// TestServeSpeciesImageProxy_LocalProvider pins that a local provider's
+// thumbnail is served straight from its directory: no file cache copy, and a
+// revalidating Cache-Control so regenerated artwork and provider switches show
+// up without waiting out a 30-day browser cache.
+func TestServeSpeciesImageProxy_LocalProvider(t *testing.T) {
+	t.Attr("component", "media")
+
+	e := echo.New()
+	controller := New(apitest.NewCore(t, apitest.WithEcho(e)), nil)
+	provider, err := imageprovider.NewJankyProvider(writeLocalProviderFixture(t))
+	require.NoError(t, err)
+	controller.BirdImageCache.SetImageProvider(provider)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/media/image/Turdus%20merula", http.NoBody)
+	rec := httptest.NewRecorder()
+	ctx := e.NewContext(req, rec)
+	ctx.SetParamNames("scientific_name")
+	ctx.SetParamValues("Turdus merula")
+
+	require.NoError(t, controller.ServeSpeciesImageProxy(ctx))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, localProviderImageBytes, rec.Body.Bytes())
+	assert.Equal(t, "image/webp", rec.Header().Get("Content-Type"))
+	assert.Equal(t, localImageCacheControl, rec.Header().Get("Cache-Control"))
+	assert.NotEmpty(t, rec.Header().Get("ETag"))
+}
+
+// TestServeSpeciesImageProxy_LocalProviderMiss pins that the provider directory
+// is authoritative for a local provider: a missing file is a miss, not a reason
+// to serve a stale copy from an earlier provider.
+func TestServeSpeciesImageProxy_LocalProviderMiss(t *testing.T) {
+	t.Attr("component", "media")
+
+	e := echo.New()
+	controller := New(apitest.NewCore(t, apitest.WithEcho(e)), nil)
+	provider, err := imageprovider.NewJankyProvider(writeLocalProviderFixture(t))
+	require.NoError(t, err)
+	controller.BirdImageCache.SetImageProvider(provider)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/media/image/Nonexistus%20fictus", http.NoBody)
+	rec := httptest.NewRecorder()
+	ctx := e.NewContext(req, rec)
+	ctx.SetParamNames("scientific_name")
+	ctx.SetParamValues("Nonexistus fictus")
+
+	_ = controller.ServeSpeciesImageProxy(ctx)
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Equal(t, localImageNotFoundCacheControl, rec.Header().Get("Cache-Control"))
+}
+
+// TestGetSpeciesImageInfo_LocalProvider pins that attribution comes straight
+// from the provider index instead of waiting for the cache to populate.
+func TestGetSpeciesImageInfo_LocalProvider(t *testing.T) {
+	t.Attr("component", "media")
+
+	e := echo.New()
+	controller := New(apitest.NewCore(t, apitest.WithEcho(e)), nil)
+	provider, err := imageprovider.NewJankyProvider(writeLocalProviderFixture(t))
+	require.NoError(t, err)
+	controller.BirdImageCache.SetImageProvider(provider)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/media/species-image/info?name=Turdus+merula", http.NoBody)
+	rec := httptest.NewRecorder()
+	ctx := e.NewContext(req, rec)
+
+	require.NoError(t, controller.GetSpeciesImageInfo(ctx))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var payload map[string]string
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &payload))
+	assert.Equal(t, "janky", payload["sourceProvider"])
+	assert.Equal(t, "Janky", payload["authorName"])
+	assert.Equal(t, "CC BY 4.0", payload["licenseName"])
+	assert.Equal(t, localImageCacheControl, rec.Header().Get("Cache-Control"))
+}

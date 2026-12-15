@@ -98,3 +98,94 @@ func TestPublicImageURL(t *testing.T) {
 		})
 	}
 }
+
+// TestLocalThumbsProviderLocalImagePath pins the lookup the image proxy uses to
+// serve thumbnails straight from the provider directory.
+func TestLocalThumbsProviderLocalImagePath(t *testing.T) {
+	t.Parallel()
+
+	dir := writeLocalThumbsFixture(t, []localThumbsIndexEntry{
+		{
+			Filename: "turdus-merula.webp",
+			Source:   "Janky",
+			URL:      "https://example.com/janky/turdus-merula",
+			License:  "CC BY 4.0",
+		},
+	})
+	provider, err := NewJankyProvider(dir)
+	require.NoError(t, err)
+
+	img, path, ok := provider.LocalImagePath("Turdus merula")
+	require.True(t, ok)
+	assert.Equal(t, filepath.Join(dir, "turdus-merula.webp"), path)
+	assert.Equal(t, "Turdus merula", img.ScientificName)
+	assert.Equal(t, jankyProviderName, img.SourceProvider)
+	assert.Equal(t, "Janky", img.AuthorName)
+	assert.Equal(t, "https://example.com/janky/turdus-merula", img.AuthorURL)
+	assert.Equal(t, "CC BY 4.0", img.LicenseName)
+
+	_, _, ok = provider.LocalImagePath("Nonexistus fictus")
+	assert.False(t, ok, "a species without a file must report a miss")
+
+	_, _, ok = provider.LocalImagePath("../secret")
+	assert.False(t, ok, "an escaping name must not resolve")
+}
+
+// TestBirdImageCacheLocalProvider pins that a local provider is recognised and
+// resolves its file without going through the cache.
+func TestBirdImageCacheLocalProvider(t *testing.T) {
+	t.Parallel()
+
+	dir := writeLocalThumbsFixture(t, []localThumbsIndexEntry{{Filename: "turdus-merula.webp"}})
+	provider, err := NewJankyProvider(dir)
+	require.NoError(t, err)
+
+	cache := &BirdImageCache{providerName: jankyProviderName}
+	cache.SetImageProvider(provider)
+
+	assert.True(t, cache.IsLocalProvider())
+
+	img, path, ok := cache.GetLocalImage("Turdus merula")
+	require.True(t, ok)
+	assert.Equal(t, filepath.Join(dir, "turdus-merula.webp"), path)
+	assert.Equal(t, jankyProviderName, img.SourceProvider)
+}
+
+func TestBirdImageCacheNonLocalProvider(t *testing.T) {
+	t.Parallel()
+
+	cache := &BirdImageCache{providerName: wikiProviderName}
+	cache.SetImageProvider(stubRemoteProvider{})
+
+	assert.False(t, cache.IsLocalProvider())
+	_, _, ok := cache.GetLocalImage("Turdus merula")
+	assert.False(t, ok)
+}
+
+// TestBirdImageCacheDoesNotCopyLocalProviderImages pins that local thumbnails
+// are not duplicated into the image file cache.
+func TestBirdImageCacheDoesNotCopyLocalProviderImages(t *testing.T) {
+	t.Parallel()
+
+	dir := writeLocalThumbsFixture(t, []localThumbsIndexEntry{{Filename: "turdus-merula.webp"}})
+	provider, err := NewJankyProvider(dir)
+	require.NoError(t, err)
+
+	cache := InitCache(jankyProviderName, provider, nil, nil)
+	t.Cleanup(func() { _ = cache.Close() })
+
+	img, err := cache.Get("Turdus merula")
+	require.NoError(t, err)
+	cache.downloadImageToFileCache("Turdus merula", &img)
+
+	path, _, _, err := cache.GetFileCache().Get(jankyProviderName, "Turdus merula")
+	require.NoError(t, err)
+	assert.Empty(t, path, "local provider thumbnails must not be copied into the file cache")
+}
+
+// stubRemoteProvider is a non-local ImageProvider for the provider-type tests.
+type stubRemoteProvider struct{}
+
+func (stubRemoteProvider) Fetch(string) (BirdImage, error) {
+	return BirdImage{}, ErrImageNotFound
+}

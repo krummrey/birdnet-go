@@ -404,6 +404,17 @@ func (c *ImageFileCache) IsFresh(path string, ttl time.Duration) bool {
 	return time.Since(info.ModTime()) < ttl
 }
 
+// ContentTypeForPath returns the content type served for the image file at
+// path, or "" when its extension is not one of the image types the file cache
+// knows.
+func ContentTypeForPath(path string) string {
+	ext := strings.ToLower(filepath.Ext(path))
+	if !slices.Contains(knownExtensions, ext) {
+		return ""
+	}
+	return contentTypeFromExtension(ext)
+}
+
 // contentTypeFromExtension returns the MIME type for a file extension.
 func contentTypeFromExtension(ext string) string {
 	switch ext {

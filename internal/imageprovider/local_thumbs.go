@@ -197,6 +197,24 @@ func (p *LocalThumbsProvider) Fetch(scientificName string) (BirdImage, error) {
 
 	// A renamed species may only have artwork under its configured synonym, as
 	// in the other providers, so try that name before reporting a miss.
+	img, found, err := p.lookupWithSynonyms(scientificName)
+	if err != nil {
+		return BirdImage{}, err
+	}
+	if !found {
+		log.Debug("Image not found in local thumbnails",
+			logger.String("filename", normalizeLocalThumbsName(scientificName)+webpExtension))
+		return BirdImage{}, imageNotFoundFor(scientificName, p.name, localThumbsLookupOperation)
+	}
+	return img, nil
+}
+
+// lookupWithSynonyms resolves a scientific name against the local index, trying
+// the configured taxonomy synonym when the artwork is stored under a renamed
+// species.
+func (p *LocalThumbsProvider) lookupWithSynonyms(scientificName string) (BirdImage, bool, error) {
+	// A renamed species may only have artwork under its configured synonym, as
+	// in the other providers, so try that name before reporting a miss.
 	names := []string{scientificName}
 	if synonym, ok := GetTaxonomySynonym(scientificName); ok &&
 		!strings.EqualFold(synonym, strings.TrimSpace(scientificName)) {
@@ -206,19 +224,37 @@ func (p *LocalThumbsProvider) Fetch(scientificName string) (BirdImage, error) {
 	for _, name := range names {
 		img, found, err := p.lookup(name)
 		if err != nil {
-			return BirdImage{}, err
+			return BirdImage{}, false, err
 		}
 		if !found {
 			continue
 		}
 		// Keep the caller's name: the synonym is only a lookup fallback.
 		img.ScientificName = scientificName
-		return img, nil
+		return img, true, nil
 	}
+	return BirdImage{}, false, nil
+}
 
-	log.Debug("Image not found in local thumbnails",
-		logger.String("filename", normalizeLocalThumbsName(scientificName)+webpExtension))
-	return BirdImage{}, imageNotFoundFor(scientificName, p.name, localThumbsLookupOperation)
+// LocalImagePath returns the thumbnail file for a scientific name together with
+// its attribution. The image proxy serves local thumbnails straight from the
+// provider directory through this method, so they are not copied into the image
+// file cache.
+func (p *LocalThumbsProvider) LocalImagePath(scientificName string) (BirdImage, string, bool) {
+	img, found, err := p.lookupWithSynonyms(scientificName)
+	if err != nil {
+		GetLogger().With(logger.String("provider", p.name)).
+			Warn("Failed to resolve local thumbnail", logger.Error(err))
+		return BirdImage{}, "", false
+	}
+	if !found {
+		return BirdImage{}, "", false
+	}
+	path, ok := localImagePath(img.URL)
+	if !ok {
+		return BirdImage{}, "", false
+	}
+	return img, path, true
 }
 
 // lookup returns the image for one scientific name and whether the thumbnail
