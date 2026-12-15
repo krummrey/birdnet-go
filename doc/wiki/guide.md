@@ -236,10 +236,9 @@ realtime:
       debug: false # Enable debug mode for thumbnails
       summary: true # Show thumbnails on summary table
       recent: true # Show thumbnails on recent table
-      imageprovider: avicommons # auto, wikimedia, avicommons, fugleramme, or janky
+      imageprovider: avicommons # auto, wikimedia, avicommons, or a discovered local provider name
       fallbackpolicy: none # none or all
-      fugleramme_thumbs_dir: data/fugleramme-thumbs # Local Fugleramme thumbnail directory
-      janky_thumbs_dir: data/Janky-thumbs # Local Janky thumbnail directory
+      local_thumbs_dir: "" # root directory scanned for local thumbnail providers; empty uses data/thumbnails
     summarylimit: 20 # Limit for the number of species shown in the summary table
 
   # Dynamic threshold adjustment
@@ -1376,25 +1375,20 @@ BirdNET-Go includes a web dashboard that provides visualization and management c
 ### Species Images
 
 Species thumbnails can come from Wikimedia Commons, AviCommons, or a local
-Fugleramme or Janky thumbnail directory. Select the preferred source with
-`realtime.dashboard.thumbnails.imageprovider` (`auto`, `wikimedia`, `avicommons`,
-`fugleramme`, or `janky`); `fallbackpolicy: all` lets the existing fallback
-providers try when the preferred one has no image.
+thumbnail provider discovered from the configured local thumbnail root. Select
+the preferred source with `realtime.dashboard.thumbnails.imageprovider`
+(`auto`, `wikimedia`, `avicommons`, or a discovered local provider name);
+`fallbackpolicy: all` lets the existing fallback providers try when the
+preferred one has no image.
 
-The Fugleramme provider reads pre-generated `<scientific-name>.webp` files and
-their attribution from `index.json` in
-`realtime.dashboard.thumbnails.fugleramme_thumbs_dir` (default
-`data/fugleramme-thumbs`). It makes no network requests at runtime. See the
-repository README for the thumbnail generation command and licensing details.
+Local providers are discovered from immediate subdirectories of
+`realtime.dashboard.thumbnails.local_thumbs_dir` (empty = `data/thumbnails`).
+A directory is registered as a provider when it contains an `index.json`; the
+provider name is derived from the folder name (lowercased). No network requests
+are made at runtime. See the repository README for generation commands.
 
-The Janky provider uses the same directory format and reads it from
-`realtime.dashboard.thumbnails.janky_thumbs_dir` (default `data/Janky-thumbs`).
-Its thumbnails are generated from high-resolution RGBA PNGs with
-`scripts/janky-thumbs.py`, which flattens them onto the Fugleramme paper
-background.
-
-The provider selection and both thumbnail directories are read at startup, so
-changing them takes effect after a restart.
+Provider selection takes effect immediately when changed in settings. Newly
+added provider directories are discovered at startup.
 
 ### Remote Internet Access
 

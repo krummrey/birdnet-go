@@ -2514,6 +2514,11 @@ func (c *Controller) handleSettingsChanges(oldSettings, currentSettings *conf.Se
 	}
 	reconfigActions = append(reconfigActions, audioActions...)
 
+	// Apply image provider selection immediately (no restart required).
+	if imageProviderChanged(oldSettings, currentSettings) {
+		c.applyImageProviderSetting(currentSettings)
+	}
+
 	// Mark restart-required now that the fallible detection above has succeeded.
 	// The restart flag is process-global and sticky, so marking it before a
 	// possible error/rollback would leave a stuck banner.
@@ -2724,6 +2729,28 @@ func dynamicThresholdEnabledChanged(oldSettings, currentSettings *conf.Settings)
 }
 
 // rangeFilterSettingsChanged checks if range filter settings have changed
+func imageProviderChanged(oldSettings, currentSettings *conf.Settings) bool {
+	return !strings.EqualFold(
+		strings.TrimSpace(oldSettings.Realtime.Dashboard.Thumbnails.ImageProvider),
+		strings.TrimSpace(currentSettings.Realtime.Dashboard.Thumbnails.ImageProvider),
+	)
+}
+
+func (c *Controller) applyImageProviderSetting(settings *conf.Settings) {
+	cache := c.BirdImageCache
+	if cache == nil {
+		GetLogger().Warn("Cannot apply image provider setting: BirdImageCache is nil")
+		return
+	}
+	preferred := ""
+	if settings != nil {
+		preferred = settings.Realtime.Dashboard.Thumbnails.ImageProvider
+	}
+	cache.SetPreferredProvider(preferred)
+	GetLogger().Info("Applied image provider setting",
+		logger.String("provider", strings.ToLower(strings.TrimSpace(preferred))))
+}
+
 func rangeFilterSettingsChanged(oldSettings, currentSettings *conf.Settings) bool {
 	// Check for changes in species include/exclude lists
 	if !reflect.DeepEqual(oldSettings.Realtime.Species.Include, currentSettings.Realtime.Species.Include) {
@@ -3250,13 +3277,23 @@ func (c *Controller) GetLocales(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, locales)
 }
 
-// capitalizeProviderName returns a display name for the provider with first letter capitalized.
+// capitalizeProviderName returns a human-friendly display name for a provider ID.
 func capitalizeProviderName(name string) string {
 	if name == "" {
 		return "(unknown)"
 	}
-	r, size := utf8.DecodeRuneInString(name)
-	return strings.ToUpper(string(r)) + name[size:]
+	parts := strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' })
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(part)
+		parts[i] = strings.ToUpper(string(r)) + part[size:]
+	}
+	if len(parts) == 0 {
+		return name
+	}
+	return strings.Join(parts, " ")
 }
 
 // collectImageProviders collects and sorts image providers from the registry.

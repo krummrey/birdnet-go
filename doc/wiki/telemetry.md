@@ -210,7 +210,7 @@ The same sensitive data always produces the same anonymized identifier, allowing
 - **Weather Services**: YR.no for weather data (read-only)
 - **Image Services**: Wikimedia Commons & AviCommons for bird photos (read-only)
 
-Optional local thumbnail providers (Fugleramme, Janky) read from a local directory and add no external connection at runtime.
+Optional local thumbnail providers read from a local directory and add no external connection at runtime.
 
 ### Optional External Integrations (Require User Configuration)
 

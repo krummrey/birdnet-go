@@ -277,6 +277,52 @@ func TestFindConfigFile_EmptyConfigPathFallsThrough(t *testing.T) {
 	}
 }
 
+func TestResolveDataDir(t *testing.T) {
+	orig, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, os.Chdir(orig)) })
+
+	root := t.TempDir()
+	root, err = filepath.EvalSymlinks(root)
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(root))
+	assert.Equal(t, filepath.Join(root, "data"), ResolveDataDir())
+
+	dataDir := filepath.Join(root, "data")
+	require.NoError(t, os.MkdirAll(dataDir, 0o755))
+	require.NoError(t, os.Chdir(dataDir))
+	// When cwd is already the data dir (Docker WORKDIR=/data), return it directly.
+	assert.Equal(t, dataDir, ResolveDataDir())
+}
+
+func TestResolveLocalThumbsDir(t *testing.T) {
+	orig, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, os.Chdir(orig)) })
+
+	root := t.TempDir()
+	root, err = filepath.EvalSymlinks(root)
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(root))
+
+	// Empty configured value uses <data dir>/thumbnails.
+	assert.Equal(t, filepath.Join(root, "data", "thumbnails"), ResolveLocalThumbsDir(""))
+	assert.Equal(t, filepath.Join(root, "data", "thumbnails"), ResolveLocalThumbsDir("  "))
+
+	// Absolute path is preserved.
+	assert.Equal(t, "/mnt/thumbs", ResolveLocalThumbsDir("/mnt/thumbs"))
+
+	// Relative path is resolved under the data dir.
+	assert.Equal(t, filepath.Join(root, "data", "my-thumbs"), ResolveLocalThumbsDir("my-thumbs"))
+
+	// Docker case: cwd is the data dir already.
+	dataDir := filepath.Join(root, "data")
+	require.NoError(t, os.MkdirAll(dataDir, 0o755))
+	require.NoError(t, os.Chdir(dataDir))
+	assert.Equal(t, filepath.Join(dataDir, "thumbnails"), ResolveLocalThumbsDir(""))
+	assert.Equal(t, filepath.Join(dataDir, "my-thumbs"), ResolveLocalThumbsDir("my-thumbs"))
+}
+
 func TestResolveConfigDir_ExplicitConfigPathHonoredWhenMissing(t *testing.T) {
 	// Save and restore the global ConfigPath after the test.
 	origConfigPath := ConfigPath

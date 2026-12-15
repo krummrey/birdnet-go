@@ -13,9 +13,10 @@ import (
 )
 
 // initBirdImageCache sets up image providers and selects a default cache for
-// bird thumbnails. It registers the wikimedia, avicommons, fugleramme and janky
-// providers into the global registry, picks the preferred (or best available)
-// provider, and kicks off a background warm-up for species not yet cached.
+// bird thumbnails. It registers the built-in providers and any local thumbnail
+// providers discovered under the configured local thumbnails directory, picks
+// the preferred (or best available) provider, and kicks off a background
+// warm-up for species not yet cached.
 // Returns nil if no provider could be initialized.
 func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics *observability.Metrics) *imageprovider.BirdImageCache {
 	log := GetLogger()
@@ -26,7 +27,7 @@ func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics
 	}
 
 	// Register providers (error-tolerant — one failing doesn't block the other).
-	registerImageProviders(log, registry, ds, metrics)
+	registerImageProviders(log, registry, settings, ds, metrics)
 
 	// Wire cross-provider fallback support.
 	registry.RangeProviders(func(_ string, cache *imageprovider.BirdImageCache) bool {
@@ -40,6 +41,7 @@ func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics
 		log.Error("no image providers available")
 		return nil
 	}
+	defaultCache.SetPreferredProvider(settings.Realtime.Dashboard.Thumbnails.ImageProvider)
 
 	// Warm up cache in background.
 	speciesList, err := ds.GetAllDetectedSpecies()
@@ -61,10 +63,10 @@ func initBirdImageCache(settings *conf.Settings, ds datastore.Interface, metrics
 	return defaultCache
 }
 
-// registerImageProviders registers wikimedia, avicommons, fugleramme and janky
-// image providers into the registry. Failures are logged but don't prevent
-// other providers from registering.
-func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProviderRegistry, ds datastore.Interface, metrics *observability.Metrics) {
+// registerImageProviders registers built-in and discovered local thumbnail
+// providers into the registry. Failures are logged but don't prevent other
+// providers from registering.
+func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProviderRegistry, settings *conf.Settings, ds datastore.Interface, metrics *observability.Metrics) {
 	if _, err := registry.GetOrRegister("wikimedia", func() (*imageprovider.BirdImageCache, error) {
 		return imageprovider.CreateDefaultCache(metrics, ds)
 	}); err != nil {
@@ -77,17 +79,8 @@ func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProv
 		log.Error("failed to register avicommons provider", logger.Error(err))
 	}
 
-	if _, err := registry.GetOrRegister("fugleramme", func() (*imageprovider.BirdImageCache, error) {
-		return imageprovider.CreateFuglerammeCache(metrics, ds)
-	}); err != nil {
-		log.Error("failed to register fugleramme provider", logger.Error(err))
-	}
-
-	if _, err := registry.GetOrRegister("janky", func() (*imageprovider.BirdImageCache, error) {
-		return imageprovider.CreateJankyCache(metrics, ds)
-	}); err != nil {
-		log.Error("failed to register janky provider", logger.Error(err))
-	}
+	root := conf.ResolveLocalThumbsDir(settings.Realtime.Dashboard.Thumbnails.LocalThumbsDir)
+	imageprovider.RegisterLocalThumbsProviders(registry, root, metrics, ds)
 }
 
 // selectImageProvider picks the default image provider based on the preferred setting.

@@ -39,7 +39,7 @@ func TestDownloadAndStore_LocalFile(t *testing.T) {
 
 	cache := NewImageFileCache(filepath.Join(t.TempDir(), "cache"))
 
-	storedPath, contentType, err := cache.DownloadAndStore(t.Context(), fuglerammeProviderName, "Turdus merula", localThumbsFileURL(sourcePath))
+	storedPath, contentType, err := cache.DownloadAndStore(t.Context(), "fugleramme", "Turdus merula", localThumbsFileURL(sourcePath))
 	require.NoError(t, err)
 	assert.Equal(t, "image/webp", contentType)
 
@@ -65,7 +65,7 @@ func TestLocalThumbsProviderRejectsEscapingNames(t *testing.T) {
 	require.NoError(t, os.Mkdir(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(parent, "secret.webp"), webpBytes, 0o600))
 
-	provider, err := NewJankyProvider(dir)
+	provider, err := NewLocalThumbsProvider("janky", dir)
 	require.NoError(t, err)
 
 	for _, name := range []string{"../secret", "..", "a/b"} {
@@ -112,14 +112,14 @@ func TestLocalThumbsProviderLocalImagePath(t *testing.T) {
 			License:  "CC BY 4.0",
 		},
 	})
-	provider, err := NewJankyProvider(dir)
+	provider, err := NewLocalThumbsProvider("janky", dir)
 	require.NoError(t, err)
 
 	img, path, ok := provider.LocalImagePath("Turdus merula")
 	require.True(t, ok)
 	assert.Equal(t, filepath.Join(dir, "turdus-merula.webp"), path)
 	assert.Equal(t, "Turdus merula", img.ScientificName)
-	assert.Equal(t, jankyProviderName, img.SourceProvider)
+	assert.Equal(t, "janky", img.SourceProvider)
 	assert.Equal(t, "Janky", img.AuthorName)
 	assert.Equal(t, "https://example.com/janky/turdus-merula", img.AuthorURL)
 	assert.Equal(t, "CC BY 4.0", img.LicenseName)
@@ -137,18 +137,17 @@ func TestBirdImageCacheLocalProvider(t *testing.T) {
 	t.Parallel()
 
 	dir := writeLocalThumbsFixture(t, []localThumbsIndexEntry{{Filename: "turdus-merula.webp"}})
-	provider, err := NewJankyProvider(dir)
+	provider, err := NewLocalThumbsProvider("janky", dir)
 	require.NoError(t, err)
 
-	cache := &BirdImageCache{providerName: jankyProviderName}
+	cache := &BirdImageCache{providerName: "janky"}
 	cache.SetImageProvider(provider)
 
-	assert.True(t, cache.IsLocalProvider())
-
-	img, path, ok := cache.GetLocalImage("Turdus merula")
-	require.True(t, ok)
+	img, path, found, local := cache.GetLocalImage("Turdus merula")
+	require.True(t, local)
+	require.True(t, found)
 	assert.Equal(t, filepath.Join(dir, "turdus-merula.webp"), path)
-	assert.Equal(t, jankyProviderName, img.SourceProvider)
+	assert.Equal(t, "janky", img.SourceProvider)
 }
 
 func TestBirdImageCacheNonLocalProvider(t *testing.T) {
@@ -157,9 +156,8 @@ func TestBirdImageCacheNonLocalProvider(t *testing.T) {
 	cache := &BirdImageCache{providerName: wikiProviderName}
 	cache.SetImageProvider(stubRemoteProvider{})
 
-	assert.False(t, cache.IsLocalProvider())
-	_, _, ok := cache.GetLocalImage("Turdus merula")
-	assert.False(t, ok)
+	_, _, _, local := cache.GetLocalImage("Turdus merula")
+	assert.False(t, local)
 }
 
 // TestBirdImageCacheDoesNotCopyLocalProviderImages pins that local thumbnails
@@ -168,17 +166,17 @@ func TestBirdImageCacheDoesNotCopyLocalProviderImages(t *testing.T) {
 	t.Parallel()
 
 	dir := writeLocalThumbsFixture(t, []localThumbsIndexEntry{{Filename: "turdus-merula.webp"}})
-	provider, err := NewJankyProvider(dir)
+	provider, err := NewLocalThumbsProvider("janky", dir)
 	require.NoError(t, err)
 
-	cache := InitCache(jankyProviderName, provider, nil, nil)
+	cache := InitCache("janky", provider, nil, nil)
 	t.Cleanup(func() { _ = cache.Close() })
 
 	img, err := cache.Get("Turdus merula")
 	require.NoError(t, err)
 	cache.downloadImageToFileCache("Turdus merula", &img)
 
-	path, _, _, err := cache.GetFileCache().Get(jankyProviderName, "Turdus merula")
+	path, _, _, err := cache.GetFileCache().Get("janky", "Turdus merula")
 	require.NoError(t, err)
 	assert.Empty(t, path, "local provider thumbnails must not be copied into the file cache")
 }

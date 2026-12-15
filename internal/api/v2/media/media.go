@@ -4018,8 +4018,7 @@ func (c *Handler) GetSpeciesImageInfo(ctx echo.Context) error {
 
 	// Local providers resolve attribution from their index, so read it straight
 	// from the provider instead of waiting for the cache to copy the file.
-	if cache.IsLocalProvider() {
-		img, _, found := cache.GetLocalImage(scientificName)
+	if img, _, found, local := cache.GetLocalImage(scientificName); local {
 		if !found {
 			return c.respondLocalImageNotFound(ctx)
 		}
@@ -4146,8 +4145,7 @@ func (c *Handler) ServeSpeciesImageProxy(ctx echo.Context) error {
 	// serve the file directly instead of copying it into the image file cache.
 	// That directory is the source of truth: a species without a file there is a
 	// miss, not a reason to serve an older cached copy.
-	if cache.IsLocalProvider() {
-		img, path, found := cache.GetLocalImage(scientificName)
+	if img, path, found, local := cache.GetLocalImage(scientificName); local {
 		if !found {
 			return c.respondLocalImageNotFound(ctx)
 		}

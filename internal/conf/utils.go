@@ -211,6 +211,40 @@ func ResolveConfigDir() (string, error) {
 	return configPaths[0], nil
 }
 
+// ResolveDataDir returns the BirdNET-Go data directory.
+//
+// In Docker the working directory is /data, so the data directory is the
+// current working directory itself. In native installs the working directory is
+// typically the application root, so the data directory is ./data.
+func ResolveDataDir() string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "data"
+	}
+	cwd = filepath.Clean(cwd)
+	if filepath.Base(cwd) == "data" {
+		return cwd
+	}
+	return filepath.Join(cwd, "data")
+}
+
+// ResolveLocalThumbsDir resolves the local thumbnail provider root directory.
+// An empty configured value selects DefaultLocalThumbsDir under the data
+// directory. Absolute paths are used as-is. Relative paths are resolved under
+// the data directory so the same default works in both native installs
+// (cwd=app root, data dir=./data) and Docker (cwd=/data, data dir=/data).
+func ResolveLocalThumbsDir(configured string) string {
+	configured = strings.TrimSpace(configured)
+	if configured == "" {
+		return filepath.Join(ResolveDataDir(), "thumbnails")
+	}
+	configured = os.ExpandEnv(configured)
+	if filepath.IsAbs(configured) {
+		return filepath.Clean(configured)
+	}
+	return filepath.Join(ResolveDataDir(), filepath.Clean(configured))
+}
+
 // GetBasePath expands environment variables in the given path and ensures the resulting path exists.
 // If the path is relative, it's interpreted as relative to the directory of the executing binary.
 func GetBasePath(path string) string {

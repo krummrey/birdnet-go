@@ -1892,7 +1892,7 @@ func TestServeSpeciesImageProxy_LocalProvider(t *testing.T) {
 
 	e := echo.New()
 	controller := New(apitest.NewCore(t, apitest.WithEcho(e)), nil)
-	provider, err := imageprovider.NewJankyProvider(writeLocalProviderFixture(t))
+	provider, err := imageprovider.NewLocalThumbsProvider("janky", writeLocalProviderFixture(t))
 	require.NoError(t, err)
 	controller.BirdImageCache.SetImageProvider(provider)
 
@@ -1919,7 +1919,7 @@ func TestServeSpeciesImageProxy_LocalProviderMiss(t *testing.T) {
 
 	e := echo.New()
 	controller := New(apitest.NewCore(t, apitest.WithEcho(e)), nil)
-	provider, err := imageprovider.NewJankyProvider(writeLocalProviderFixture(t))
+	provider, err := imageprovider.NewLocalThumbsProvider("janky", writeLocalProviderFixture(t))
 	require.NoError(t, err)
 	controller.BirdImageCache.SetImageProvider(provider)
 
@@ -1942,7 +1942,7 @@ func TestGetSpeciesImageInfo_LocalProvider(t *testing.T) {
 
 	e := echo.New()
 	controller := New(apitest.NewCore(t, apitest.WithEcho(e)), nil)
-	provider, err := imageprovider.NewJankyProvider(writeLocalProviderFixture(t))
+	provider, err := imageprovider.NewLocalThumbsProvider("janky", writeLocalProviderFixture(t))
 	require.NoError(t, err)
 	controller.BirdImageCache.SetImageProvider(provider)
 
