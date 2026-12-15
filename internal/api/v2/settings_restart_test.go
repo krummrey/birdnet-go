@@ -408,3 +408,67 @@ func TestHotReloadRestartFieldsCovered(t *testing.T) {
 		}
 	}
 }
+
+// TestImageSettingsDetectors pins the image provider change detectors,
+// including provider-name normalization and the restart-requiring thumbnail
+// root change.
+func TestImageSettingsDetectors(t *testing.T) {
+	t.Parallel()
+
+	base := apitest.NewValidTestSettings()
+	base.Realtime.Dashboard.Thumbnails.ImageProvider = "janky"
+	base.Realtime.Dashboard.Thumbnails.LocalThumbsDir = "thumbnails"
+
+	cases := []struct {
+		name         string
+		oldProvider  string
+		newProvider  string
+		newRoot      string
+		providerDiff bool
+		rootDiff     bool
+	}{
+		{
+			name:        "same provider and root",
+			oldProvider: "janky",
+			newProvider: "janky",
+		},
+		{
+			name:        "provider case and spacing ignored",
+			oldProvider: "janky",
+			newProvider: "  JANKY  ",
+		},
+		{
+			name:        "provider folder slug matches",
+			oldProvider: "My Art",
+			newProvider: "my-art",
+		},
+		{
+			name:         "provider changed",
+			oldProvider:  "janky",
+			newProvider:  "fugleramme",
+			providerDiff: true,
+		},
+		{
+			name:        "local thumbs root changed",
+			oldProvider: "janky",
+			newProvider: "janky",
+			newRoot:     "/mnt/other-thumbnails",
+			rootDiff:    true,
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			oldSettings := conf.CloneSettings(base)
+			oldSettings.Realtime.Dashboard.Thumbnails.ImageProvider = tt.oldProvider
+			updated := conf.CloneSettings(oldSettings)
+			updated.Realtime.Dashboard.Thumbnails.ImageProvider = tt.newProvider
+			if tt.newRoot != "" {
+				updated.Realtime.Dashboard.Thumbnails.LocalThumbsDir = tt.newRoot
+			}
+			assert.Equal(t, tt.providerDiff, imageProviderChanged(oldSettings, updated))
+			assert.Equal(t, tt.rootDiff, localThumbsDirChanged(oldSettings, updated))
+		})
+	}
+}

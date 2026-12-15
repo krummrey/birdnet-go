@@ -1382,13 +1382,17 @@ the preferred source with `realtime.dashboard.thumbnails.imageprovider`
 preferred one has no image.
 
 Local providers are discovered from immediate subdirectories of
-`realtime.dashboard.thumbnails.local_thumbs_dir` (empty = `data/thumbnails`).
-A directory is registered as a provider when it contains an `index.json`; the
-provider name is derived from the folder name (lowercased). No network requests
-are made at runtime. See the repository README for generation commands.
+`realtime.dashboard.thumbnails.local_thumbs_dir` (empty = `<data dir>/thumbnails`;
+relative paths resolve under the data directory). A directory is registered as a
+provider when it contains an `index.json`; the provider name is derived from the
+folder name (lowercased, non-alphanumerics replaced by hyphens, trimmed, max 50
+chars). The deprecated `fugleramme_thumbs_dir` and `janky_thumbs_dir` settings
+still register their directories when present. No network requests are made at
+runtime. See the repository README for generation commands.
 
-Provider selection takes effect immediately when changed in settings. Newly
-added provider directories are discovered at startup.
+Provider selection takes effect immediately when changed in settings. Changing
+`local_thumbs_dir` requires a restart, and newly added provider directories are
+discovered at startup.
 
 ### Remote Internet Access
 

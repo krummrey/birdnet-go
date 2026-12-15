@@ -117,4 +117,17 @@ func TestActiveProviderCacheHotSwitch(t *testing.T) {
 	assert.Same(t, localCache, defaultCache.activeProviderCache())
 	defaultCache.SetPreferredProvider("avicommons")
 	assert.Same(t, defaultCache, defaultCache.activeProviderCache())
+
+	// Auto resolves to the canonical default provider even when the hub cache
+	// was selected for another provider at startup.
+	localCache.SetPreferredProvider("auto")
+	assert.Same(t, defaultCache, localCache.activeProviderCache())
+	localCache.SetPreferredProvider("")
+	assert.Same(t, defaultCache, localCache.activeProviderCache())
+	localCache.SetPreferredProvider("janky")
+	assert.Same(t, localCache, localCache.activeProviderCache())
+
+	// Provider names are normalized like discovered folder names.
+	defaultCache.SetPreferredProvider("My Art")
+	assert.Equal(t, "my-art", defaultCache.preferredProviderName())
 }

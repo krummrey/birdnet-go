@@ -22,6 +22,14 @@ const (
 	// localThumbsMaxIndexSize bounds index.json, which is user-editable and
 	// therefore untrusted, so a huge or corrupt file cannot exhaust memory.
 	localThumbsMaxIndexSize = 16 << 20
+
+	// legacyFuglerammeLicenseName and legacyFuglerammeLicenseURL are the
+	// artwork license the former dedicated Fugleramme provider reported for
+	// files without an index entry. Keep it as the fallback for a provider
+	// named "fugleramme" while existing directories still rely on it.
+	legacyFuglerammeProviderName = "fugleramme"
+	legacyFuglerammeLicenseName  = "CC BY-SA 4.0"
+	legacyFuglerammeLicenseURL   = "https://creativecommons.org/licenses/by-sa/4.0/"
 )
 
 // localThumbsIndexEntry mirrors one entry of the index.json written by the
@@ -42,6 +50,11 @@ type LocalThumbsProvider struct {
 	dir  string
 	// entries is keyed by lowercased filename.
 	entries map[string]localThumbsIndexEntry
+	// defaultLicenseName and defaultLicenseURL apply to files without an
+	// index entry or with an empty license field. Only legacy providers whose
+	// artwork has a shared license set them.
+	defaultLicenseName string
+	defaultLicenseURL  string
 }
 
 // NewLocalThumbsProvider loads index.json from dir and returns a provider named
@@ -51,6 +64,22 @@ type LocalThumbsProvider struct {
 // locally and optional, so a stock install that never ran a generator gets an
 // empty provider instead of a startup failure.
 func NewLocalThumbsProvider(name, dir string) (*LocalThumbsProvider, error) {
+	defaultLicenseName, defaultLicenseURL := legacyLocalProviderLicense(name)
+	return newLocalThumbsProvider(name, dir, defaultLicenseName, defaultLicenseURL)
+}
+
+// legacyLocalProviderLicense returns the shared artwork license for a legacy
+// provider name, or empty strings for a generic provider.
+func legacyLocalProviderLicense(name string) (licenseName, licenseURL string) {
+	if name == legacyFuglerammeProviderName {
+		return legacyFuglerammeLicenseName, legacyFuglerammeLicenseURL
+	}
+	return "", ""
+}
+
+// newLocalThumbsProvider is NewLocalThumbsProvider with an explicit fallback
+// license for files that have no license in index.json.
+func newLocalThumbsProvider(name, dir, defaultLicenseName, defaultLicenseURL string) (*LocalThumbsProvider, error) {
 	log := GetLogger().With(logger.String("provider", name))
 
 	absDir, err := filepath.Abs(dir)
@@ -75,9 +104,11 @@ func NewLocalThumbsProvider(name, dir string) (*LocalThumbsProvider, error) {
 		logger.String("directory", absDir),
 		logger.Int("index_entries", len(entries)))
 	return &LocalThumbsProvider{
-		name:    name,
-		dir:     absDir,
-		entries: entries,
+		name:               name,
+		dir:                absDir,
+		entries:            entries,
+		defaultLicenseName: defaultLicenseName,
+		defaultLicenseURL:  defaultLicenseURL,
 	}, nil
 }
 
@@ -270,17 +301,25 @@ func (p *LocalThumbsProvider) lookup(scientificName string) (BirdImage, bool, er
 		return BirdImage{}, false, nil
 	}
 
-	// Attribution comes from the index; a file copied in by hand has none.
+	// Attribution comes from the index; a file copied in by hand has none, so
+	// fall back to the provider's shared license when it has one.
 	entry := p.entries[filename]
+	licenseName := entry.License
 	licenseURL := entry.LicenseURL
+	if licenseName == "" {
+		licenseName = p.defaultLicenseName
+		if licenseURL == "" {
+			licenseURL = p.defaultLicenseURL
+		}
+	}
 	if licenseURL == "" {
-		licenseURL = knownLicenseURL(entry.License)
+		licenseURL = knownLicenseURL(licenseName)
 	}
 
 	return BirdImage{
 		URL:            localThumbsFileURL(path),
 		ScientificName: scientificName,
-		LicenseName:    entry.License,
+		LicenseName:    licenseName,
 		LicenseURL:     licenseURL,
 		AuthorName:     entry.Source,
 		AuthorURL:      entry.URL,

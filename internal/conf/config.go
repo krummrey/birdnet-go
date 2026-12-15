@@ -156,10 +156,24 @@ func (a *AudioSettings) HasFfmpegVersion() bool {
 	return a.FfmpegVersion != "" && a.FfmpegMajor > 0
 }
 
-// DefaultLocalThumbsDir is the default root directory scanned for local
-// thumbnail provider subdirectories. Each immediate subdirectory containing an
+// DefaultLocalThumbsDir is the default local thumbnail provider subdirectory
+// under the data directory. Each immediate subdirectory containing an
 // index.json is registered as an image provider named after the folder.
-const DefaultLocalThumbsDir = "data/thumbnails"
+const DefaultLocalThumbsDir = "thumbnails"
+
+// DefaultFuglerammeThumbsDir is the legacy default directory holding the
+// Fugleramme thumbnails and the index.json that describes their attribution.
+//
+// Deprecated: place providers under the data directory's thumbnails/ root and
+// configure local_thumbs_dir instead.
+const DefaultFuglerammeThumbsDir = "data/fugleramme-thumbs"
+
+// DefaultJankyThumbsDir is the legacy default directory holding the Janky
+// thumbnails and the index.json that describes their attribution.
+//
+// Deprecated: place providers under the data directory's thumbnails/ root and
+// configure local_thumbs_dir instead.
+const DefaultJankyThumbsDir = "data/Janky-thumbs"
 
 type Thumbnails struct {
 	Debug          bool   `yaml:"debug" json:"debug"`                   // true to enable debug mode
@@ -170,9 +184,25 @@ type Thumbnails struct {
 
 	// LocalThumbsDir is the root directory scanned for local thumbnail
 	// providers. Each immediate subdirectory that contains an index.json is
-	// registered as a provider named after the folder. An empty value uses
-	// DefaultLocalThumbsDir.
+	// registered as a provider named after the folder. Relative paths resolve
+	// under the data directory; an empty value uses DefaultLocalThumbsDir there.
 	LocalThumbsDir string `yaml:"local_thumbs_dir" mapstructure:"local_thumbs_dir" json:"localThumbsDir"`
+
+	// FuglerammeThumbsDir is the legacy directory containing the Fugleramme
+	// thumbnails and their index.json. It is still registered as the
+	// "fugleramme" provider when the directory exists, but new installs should
+	// use a fugleramme/ directory under local_thumbs_dir instead.
+	//
+	// Deprecated: use LocalThumbsDir.
+	FuglerammeThumbsDir string `yaml:"fugleramme_thumbs_dir" mapstructure:"fugleramme_thumbs_dir" json:"fuglerammeThumbsDir,omitempty"`
+
+	// JankyThumbsDir is the legacy directory containing the Janky thumbnails
+	// and their index.json. It is still registered as the "janky" provider
+	// when the directory exists, but new installs should use a janky/
+	// directory under local_thumbs_dir instead.
+	//
+	// Deprecated: use LocalThumbsDir.
+	JankyThumbsDir string `yaml:"janky_thumbs_dir" mapstructure:"janky_thumbs_dir" json:"jankyThumbsDir,omitempty"`
 }
 
 // Temperature unit constants for display preference

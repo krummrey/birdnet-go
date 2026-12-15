@@ -6282,6 +6282,7 @@
       "webserver": "Server Web / impostazioni di rete",
       "database": "Impostazioni del database",
       "logging": "Impostazioni di registrazione",
+      "localThumbnails": "Impostazioni delle immagini locali delle specie",
       "tlsCertificate": "Certificato TLS"
     }
   },

@@ -74,6 +74,11 @@ __pycache__/
 # Generated local thumbnail providers (derived artwork, regenerated on demand).
 data/thumbnails/
 
+# Legacy local thumbnail directories (still recognized as deprecated settings;
+# never commit the generated artwork).
+data/fugleramme-thumbs/
+data/Janky-thumbs/
+
 # Release-notes drafts are transient working files (deleted after each release);
 # they must never be committed. See the drafting-release-changelog skill.
 RELEASE_NOTES_DRAFT.md

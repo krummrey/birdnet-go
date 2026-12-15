@@ -308,6 +308,12 @@ func TestResolveLocalThumbsDir(t *testing.T) {
 	// Empty configured value uses <data dir>/thumbnails.
 	assert.Equal(t, filepath.Join(root, "data", "thumbnails"), ResolveLocalThumbsDir(""))
 	assert.Equal(t, filepath.Join(root, "data", "thumbnails"), ResolveLocalThumbsDir("  "))
+	// An environment variable that expands to empty must behave like empty.
+	t.Setenv("BIRDNET_EMPTY_THUMBS_DIR", "")
+	assert.Equal(t, filepath.Join(root, "data", "thumbnails"), ResolveLocalThumbsDir("$BIRDNET_EMPTY_THUMBS_DIR"))
+
+	// The configured default resolves under the data dir without doubling it.
+	assert.Equal(t, filepath.Join(root, "data", "thumbnails"), ResolveLocalThumbsDir(DefaultLocalThumbsDir))
 
 	// Absolute path is preserved.
 	assert.Equal(t, "/mnt/thumbs", ResolveLocalThumbsDir("/mnt/thumbs"))

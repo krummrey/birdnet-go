@@ -2381,9 +2381,10 @@ type settingsChangeCheck struct {
 // restart-requiring setting changes. The frontend RestartBanner resolves these
 // via t(). Named constants to avoid magic strings.
 const (
-	reasonWebserverRestart = "restart.reasons.webserver"
-	reasonDatabaseRestart  = "restart.reasons.database"
-	reasonLoggingRestart   = "restart.reasons.logging"
+	reasonWebserverRestart   = "restart.reasons.webserver"
+	reasonDatabaseRestart    = "restart.reasons.database"
+	reasonLoggingRestart     = "restart.reasons.logging"
+	reasonLocalThumbsRestart = "restart.reasons.localThumbnails"
 )
 
 // settingsChangeChecks defines the settings change detectors that dispatch an
@@ -2448,6 +2449,7 @@ var settingsChangeChecks = []settingsChangeCheck{
 	{"OAuth providers", "", oauthProvidersChanged, "Updating authentication providers...", notification.MsgSettingsReconfiguringOauthProviders, ToastTypeInfo, toastDurationMedium},
 	{"Database", "", outputSettingsChanged, "Database settings changed. Restart required to apply.", notification.MsgSettingsDatabaseRestart, ToastTypeWarning, toastDurationExtended},
 	{"Logging", "", loggingSettingsChanged, "Logging settings changed. Restart required to apply.", notification.MsgSettingsLoggingRestart, ToastTypeWarning, toastDurationExtended},
+	{"Local thumbnails", "", localThumbsDirChanged, "Local thumbnail settings changed. Restart required to apply.", reasonLocalThumbsRestart, ToastTypeWarning, toastDurationExtended},
 	{"Log deduplication", "reconfigure_log_deduplication", logDeduplicationSettingsChanged, "Reconfiguring log deduplication...", "", ToastTypeInfo, toastDurationShort},
 	{"RTSP health", "reconfigure_rtsp_health", rtspHealthSettingsChanged, "Reconfiguring RTSP health monitoring...", "", ToastTypeInfo, toastDurationShort},
 	{"Monitoring", "reconfigure_monitoring", monitoringSettingsChanged, "Reconfiguring system monitoring...", "", ToastTypeInfo, toastDurationShort},
@@ -2461,9 +2463,10 @@ var settingsChangeChecks = []settingsChangeCheck{
 // above; settings_restart_test.go cross-validates these keys against the table
 // names and against the hot-reload registry's `restart` category.
 var restartRequiringChecks = map[string]string{
-	"Web server": reasonWebserverRestart,
-	"Database":   reasonDatabaseRestart,
-	"Logging":    reasonLoggingRestart,
+	"Web server":       reasonWebserverRestart,
+	"Database":         reasonDatabaseRestart,
+	"Logging":          reasonLoggingRestart,
+	"Local thumbnails": reasonLocalThumbsRestart,
 }
 
 // handleSettingsChanges checks if important settings have changed and triggers appropriate actions
@@ -2728,12 +2731,20 @@ func dynamicThresholdEnabledChanged(oldSettings, currentSettings *conf.Settings)
 	return oldSettings.Realtime.DynamicThreshold.Enabled != currentSettings.Realtime.DynamicThreshold.Enabled
 }
 
-// rangeFilterSettingsChanged checks if range filter settings have changed
+// imageProviderChanged checks if the preferred image provider changed.
 func imageProviderChanged(oldSettings, currentSettings *conf.Settings) bool {
-	return !strings.EqualFold(
-		strings.TrimSpace(oldSettings.Realtime.Dashboard.Thumbnails.ImageProvider),
-		strings.TrimSpace(currentSettings.Realtime.Dashboard.Thumbnails.ImageProvider),
+	return imageprovider.NormalizeLocalProviderName(
+		oldSettings.Realtime.Dashboard.Thumbnails.ImageProvider,
+	) != imageprovider.NormalizeLocalProviderName(
+		currentSettings.Realtime.Dashboard.Thumbnails.ImageProvider,
 	)
+}
+
+// localThumbsDirChanged checks if the local thumbnail provider root changed.
+// Provider discovery runs at startup, so a new root requires a restart.
+func localThumbsDirChanged(oldSettings, currentSettings *conf.Settings) bool {
+	return strings.TrimSpace(oldSettings.Realtime.Dashboard.Thumbnails.LocalThumbsDir) !=
+		strings.TrimSpace(currentSettings.Realtime.Dashboard.Thumbnails.LocalThumbsDir)
 }
 
 func (c *Controller) applyImageProviderSetting(settings *conf.Settings) {
@@ -2748,9 +2759,10 @@ func (c *Controller) applyImageProviderSetting(settings *conf.Settings) {
 	}
 	cache.SetPreferredProvider(preferred)
 	GetLogger().Info("Applied image provider setting",
-		logger.String("provider", strings.ToLower(strings.TrimSpace(preferred))))
+		logger.String("provider", imageprovider.NormalizeLocalProviderName(preferred)))
 }
 
+// rangeFilterSettingsChanged checks if range filter settings have changed
 func rangeFilterSettingsChanged(oldSettings, currentSettings *conf.Settings) bool {
 	// Check for changes in species include/exclude lists
 	if !reflect.DeepEqual(oldSettings.Realtime.Species.Include, currentSettings.Realtime.Species.Include) {

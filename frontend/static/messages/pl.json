@@ -6282,6 +6282,7 @@
       "webserver": "Serwer WWW / Sieć",
       "database": "Ustawienia bazy danych",
       "logging": "Ustawienia logowania",
+      "localThumbnails": "Ustawienia lokalnych zdjęć gatunków",
       "tlsCertificate": "Certyfikat TLS"
     }
   },

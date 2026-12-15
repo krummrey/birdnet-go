@@ -6282,6 +6282,7 @@
       "webserver": "Webszerver / hálózati beállítások",
       "database": "Adatbázis beállítások",
       "logging": "Naplózási beállítások",
+      "localThumbnails": "Helyi fajképek beállításai",
       "tlsCertificate": "TLS tanúsítvány"
     }
   },

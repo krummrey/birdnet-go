@@ -208,6 +208,7 @@ func (c *Controller) finishSettingsWrite(current, updated *conf.Settings, apply 
 			rbErr := c.rollbackSettings(current, updated)
 			if rbErr == nil {
 				c.restoreOAuthProviders(current, updated)
+				c.restoreImageProvider(current, updated)
 			}
 			c.LogErrorIfEnabled("Failed to apply settings changes, rolling back",
 				logger.Error(err), logger.Bool("rolled_back", rbErr == nil))
@@ -226,6 +227,7 @@ func (c *Controller) finishSettingsWrite(current, updated *conf.Settings, apply 
 			if rbErr == nil {
 				restoreProfilingRates(current)
 				c.restoreOAuthProviders(current, updated)
+				c.restoreImageProvider(current, updated)
 				c.resendSentryReconfigure(current, updated)
 			}
 			c.LogErrorIfEnabled("Failed to save settings to disk, rolling back",
@@ -244,6 +246,15 @@ func (c *Controller) finishSettingsWrite(current, updated *conf.Settings, apply 
 func (c *Controller) restoreOAuthProviders(current, updated *conf.Settings) {
 	if c.isGlobalOwner && oauthProvidersChanged(current, updated) {
 		security.ReloadOAuthProviders(current)
+	}
+}
+
+// restoreImageProvider re-applies the old image provider preference after a
+// failed write rolled back the settings that changed it. Callers hold
+// c.settingsMutex.
+func (c *Controller) restoreImageProvider(current, updated *conf.Settings) {
+	if imageProviderChanged(current, updated) {
+		c.applyImageProviderSetting(current)
 	}
 }
 

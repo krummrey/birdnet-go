@@ -6282,6 +6282,7 @@
       "webserver": "Nettverk / Webserver",
       "database": "Databaseinnstillinger",
       "logging": "Logginnstillinger",
+      "localThumbnails": "Innstillinger for lokale artsbilder",
       "tlsCertificate": "TLS-sertifikat"
     }
   },

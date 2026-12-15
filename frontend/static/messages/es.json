@@ -6282,6 +6282,7 @@
       "webserver": "Servidor web / configuración de red",
       "database": "Configuración de la base de datos",
       "logging": "Configuración de registro",
+      "localThumbnails": "Configuración de imágenes locales de especies",
       "tlsCertificate": "Certificado TLS"
     }
   },

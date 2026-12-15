@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"os"
 	"strings"
 	"time"
 
@@ -81,6 +82,69 @@ func registerImageProviders(log logger.Logger, registry *imageprovider.ImageProv
 
 	root := conf.ResolveLocalThumbsDir(settings.Realtime.Dashboard.Thumbnails.LocalThumbsDir)
 	imageprovider.RegisterLocalThumbsProviders(registry, root, metrics, ds)
+	registerLegacyLocalThumbsProviders(log, registry, settings, ds, metrics)
+}
+
+const (
+	legacyFuglerammeProviderName = "fugleramme"
+	legacyJankyProviderName      = "janky"
+)
+
+// registerLegacyLocalThumbsProviders keeps the deprecated per-provider
+// thumbnail directory settings working. Directories discovered under
+// local_thumbs_dir win when both are configured for the same provider name.
+func registerLegacyLocalThumbsProviders(log logger.Logger, registry *imageprovider.ImageProviderRegistry, settings *conf.Settings, ds datastore.Interface, metrics *observability.Metrics) {
+	thumbnails := settings.Realtime.Dashboard.Thumbnails
+	legacy := []struct {
+		name string
+		dir  string
+	}{
+		{name: legacyFuglerammeProviderName, dir: thumbnails.FuglerammeThumbsDir}, //nolint:staticcheck // deprecated config compatibility
+		{name: legacyJankyProviderName, dir: thumbnails.JankyThumbsDir},           //nolint:staticcheck // deprecated config compatibility
+	}
+
+	for _, entry := range legacy {
+		dir := strings.TrimSpace(entry.dir)
+		if dir == "" {
+			continue
+		}
+		info, err := os.Stat(dir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				log.Warn("Failed to inspect deprecated thumbnail directory",
+					logger.String("provider", entry.name),
+					logger.String("directory", dir),
+					logger.Error(err))
+			}
+			continue
+		}
+		if !info.IsDir() {
+			log.Warn("Deprecated thumbnail path is not a directory",
+				logger.String("provider", entry.name),
+				logger.String("directory", dir))
+			continue
+		}
+		if _, exists := registry.GetCache(entry.name); exists {
+			log.Warn("Ignoring deprecated thumbnail directory because the provider was already discovered",
+				logger.String("provider", entry.name),
+				logger.String("directory", dir))
+			continue
+		}
+		providerName := entry.name
+		providerDir := dir
+		if _, err := registry.GetOrRegister(providerName, func() (*imageprovider.BirdImageCache, error) {
+			return imageprovider.CreateLocalThumbsCache(providerName, providerDir, metrics, ds)
+		}); err != nil {
+			log.Error("Failed to register deprecated local thumbnail provider",
+				logger.String("provider", providerName),
+				logger.String("directory", providerDir),
+				logger.Error(err))
+			continue
+		}
+		log.Warn("Deprecated thumbnail directory setting in use; move the directory under the local_thumbs_dir root",
+			logger.String("provider", providerName),
+			logger.String("directory", providerDir))
+	}
 }
 
 // selectImageProvider picks the default image provider based on the preferred setting.

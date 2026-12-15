@@ -331,7 +331,7 @@ func (c *BirdImageCache) GetProviderName() string {
 // string or "auto" means "use the default provider". The preference is applied
 // on the next lookup.
 func (c *BirdImageCache) SetPreferredProvider(name string) {
-	c.preferredProvider.Store(strings.ToLower(strings.TrimSpace(name)))
+	c.preferredProvider.Store(NormalizeLocalProviderName(name))
 }
 
 // preferredProviderName returns the configured provider preference.
@@ -345,11 +345,17 @@ func (c *BirdImageCache) preferredProviderName() string {
 // falls back to this cache when no matching provider is available.
 func (c *BirdImageCache) activeProviderCache() *BirdImageCache {
 	preferred := c.preferredProviderName()
-	if preferred == "" || preferred == "auto" || preferred == c.providerName {
+	registry := c.GetRegistry()
+	if preferred == "" || preferred == "auto" {
+		if c.providerName == defaultImageProviderName || registry == nil {
+			return c
+		}
+		if cache, ok := registry.GetCache(defaultImageProviderName); ok && cache != nil {
+			return cache
+		}
 		return c
 	}
-	registry := c.GetRegistry()
-	if registry == nil {
+	if preferred == c.providerName || registry == nil {
 		return c
 	}
 	if cache, ok := registry.GetCache(preferred); ok && cache != nil {
@@ -444,6 +450,10 @@ const (
 // fallbackProviders defines the ordered list of providers to try when the primary provider fails.
 // The order matters: avicommons is tried first as it's faster (local data), then wikimedia (remote API).
 var fallbackProviders = []string{"avicommons", "wikimedia"}
+
+// defaultImageProviderName is the provider selected for the automatic/default
+// choice when it is available.
+const defaultImageProviderName = "avicommons"
 
 // isNonAvianClass returns true if scientificName is a sound-event class that will
 // never have images available from bird image providers, so its negative cache
@@ -1738,7 +1748,7 @@ func (c *BirdImageCache) PrefetchAsync(scientificName string) bool {
 	// Only now, past both early returns, is the logger worth building: it is captured
 	// by the goroutine below and used for the whole prefetch.
 	log := GetLogger().With(
-		logger.String("provider", c.providerName),
+		logger.String("provider", active.providerName),
 		logger.String("scientific_name", scientificName))
 
 	scheduled := active.tryGo(func() {

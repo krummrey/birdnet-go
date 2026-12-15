@@ -98,3 +98,26 @@ func TestPublicImageURL(t *testing.T) {
 		})
 	}
 }
+
+// TestLocalThumbsProviderLegacyLicenseFallback pins that a provider named
+// fugleramme keeps the shared artwork license for files without an index entry.
+func TestLocalThumbsProviderLegacyLicenseFallback(t *testing.T) {
+	t.Parallel()
+
+	dir := writeLocalThumbsFixture(t, nil)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "turdus-merula.webp"), webpBytes, 0o600))
+	provider, err := NewLocalThumbsProvider("fugleramme", dir)
+	require.NoError(t, err)
+
+	img, err := provider.Fetch("Turdus merula")
+	require.NoError(t, err)
+	assert.Equal(t, "CC BY-SA 4.0", img.LicenseName)
+	assert.Equal(t, "https://creativecommons.org/licenses/by-sa/4.0/", img.LicenseURL)
+
+	generic, err := NewLocalThumbsProvider("janky", dir)
+	require.NoError(t, err)
+	img, err = generic.Fetch("Turdus merula")
+	require.NoError(t, err)
+	assert.Empty(t, img.LicenseName)
+	assert.Empty(t, img.LicenseURL)
+}

@@ -234,11 +234,10 @@ func ResolveDataDir() string {
 // the data directory so the same default works in both native installs
 // (cwd=app root, data dir=./data) and Docker (cwd=/data, data dir=/data).
 func ResolveLocalThumbsDir(configured string) string {
-	configured = strings.TrimSpace(configured)
+	configured = strings.TrimSpace(os.ExpandEnv(configured))
 	if configured == "" {
-		return filepath.Join(ResolveDataDir(), "thumbnails")
+		return filepath.Join(ResolveDataDir(), DefaultLocalThumbsDir)
 	}
-	configured = os.ExpandEnv(configured)
 	if filepath.IsAbs(configured) {
 		return filepath.Clean(configured)
 	}
