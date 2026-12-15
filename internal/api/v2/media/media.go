@@ -4018,12 +4018,8 @@ func (c *Handler) GetSpeciesImageInfo(ctx echo.Context) error {
 
 	// Local providers resolve attribution from their index, so read it straight
 	// from the provider instead of waiting for the cache to copy the file.
-	if img, _, found, local := cache.GetLocalImage(scientificName); local {
-		if !found {
-			return c.respondLocalImageNotFound(ctx)
-		}
-		ctx.Response().Header().Set("Cache-Control", localImageCacheControl)
-		return ctx.JSON(http.StatusOK, imageInfoFields(&img))
+	if img, _, found, local, localErr := cache.GetLocalImage(scientificName); local {
+		return c.respondLocalImageInfo(ctx, cache, scientificName, &img, found, localErr)
 	}
 
 	birdImage, found, negative := cache.GetCached(scientificName)
@@ -4038,6 +4034,33 @@ func (c *Handler) GetSpeciesImageInfo(ctx echo.Context) error {
 	ctx.Response().Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", ImageCacheSeconds))
 
 	return ctx.JSON(http.StatusOK, imageInfoFields(&birdImage))
+}
+
+// respondLocalImageInfo answers the attribution endpoint for a local active
+// provider. On a miss it honors fallbackpolicy: all, scheduling a background
+// fallback fetch instead of answering 404 while fallback providers may still
+// resolve the species.
+func (c *Handler) respondLocalImageInfo(ctx echo.Context, cache *imageprovider.BirdImageCache, scientificName string, img *imageprovider.BirdImage, found bool, localErr error) error {
+	if localErr != nil {
+		return c.HandleError(ctx, localErr, "Failed to resolve local species image", http.StatusInternalServerError)
+	}
+	if found {
+		ctx.Response().Header().Set("Cache-Control", localImageCacheControl)
+		return ctx.JSON(http.StatusOK, imageInfoFields(img))
+	}
+	if !cache.FallbackEnabled() {
+		return c.respondLocalImageNotFound(ctx)
+	}
+	fallbackImg, fallbackFound, exhausted := cache.GetFallbackCached(scientificName)
+	if fallbackFound {
+		ctx.Response().Header().Set("Cache-Control", localImageCacheControl)
+		return ctx.JSON(http.StatusOK, imageInfoFields(&fallbackImg))
+	}
+	if exhausted {
+		return c.respondLocalImageNotFound(ctx)
+	}
+	cache.PrefetchAsync(scientificName)
+	return c.respondImagePendingJSON(ctx, scientificName)
 }
 
 // imageInfoFields is the attribution payload shared by the DB-backed and local
@@ -4145,15 +4168,29 @@ func (c *Handler) ServeSpeciesImageProxy(ctx echo.Context) error {
 	// serve the file directly instead of copying it into the image file cache.
 	// That directory is the source of truth: a species without a file there is a
 	// miss, not a reason to serve an older cached copy.
-	if img, path, found, local := cache.GetLocalImage(scientificName); local {
-		if !found {
+	if img, path, found, local, localErr := cache.GetLocalImage(scientificName); local {
+		if localErr != nil {
+			return c.HandleError(ctx, localErr, "Failed to resolve local species image", http.StatusInternalServerError)
+		}
+		if found {
+			c.LogDebugIfEnabled("Serving local provider image directly",
+				logger.String("scientific_name", scientificName),
+				logger.String("provider", img.SourceProvider),
+				logger.String("path", path))
+			return c.serveLocalImageFile(ctx, path, imageprovider.ContentTypeForPath(path))
+		}
+		if !cache.FallbackEnabled() {
 			return c.respondLocalImageNotFound(ctx)
 		}
-		c.LogDebugIfEnabled("Serving local provider image directly",
-			logger.String("scientific_name", scientificName),
-			logger.String("provider", img.SourceProvider),
-			logger.String("path", path))
-		return c.serveLocalImageFile(ctx, path, imageprovider.ContentTypeForPath(path))
+		fallbackImg, fallbackFound, exhausted := cache.GetFallbackCached(scientificName)
+		if fallbackFound {
+			return c.serveBirdImage(ctx, cache, scientificName, &fallbackImg)
+		}
+		if exhausted {
+			return c.respondLocalImageNotFound(ctx)
+		}
+		cache.PrefetchAsync(scientificName)
+		return c.respondImagePending(ctx, scientificName)
 	}
 
 	// Cached-only lookup: never contacts a provider, so this cannot block.
@@ -4166,16 +4203,37 @@ func (c *Handler) ServeSpeciesImageProxy(ctx echo.Context) error {
 		return c.respondImagePending(ctx, scientificName)
 	}
 
+	return c.serveBirdImage(ctx, cache, scientificName, &birdImage)
+}
+
+// serveBirdImage serves an image resolved for the active or a fallback
+// provider. A fallback chain can land on a local provider, whose thumbnail is
+// served straight from its directory even while another provider is active.
+func (c *Handler) serveBirdImage(ctx echo.Context, cache *imageprovider.BirdImageCache, scientificName string, birdImage *imageprovider.BirdImage) error {
+	provider := birdImage.SourceProvider
+	if provider == "" {
+		provider = cache.GetProviderName()
+	}
+
+	if img, path, found, local, localErr := cache.GetLocalImageForProvider(provider, scientificName); local {
+		if localErr != nil {
+			return c.HandleError(ctx, localErr, "Failed to resolve local species image", http.StatusInternalServerError)
+		}
+		if !found {
+			return c.respondLocalImageNotFound(ctx)
+		}
+		c.LogDebugIfEnabled("Serving local provider image directly",
+			logger.String("scientific_name", scientificName),
+			logger.String("provider", img.SourceProvider),
+			logger.String("path", path))
+		return c.serveLocalImageFile(ctx, path, imageprovider.ContentTypeForPath(path))
+	}
+
 	fileCache := cache.GetFileCache()
 	if fileCache == nil {
 		// Without a file cache the proxy has no bytes to serve and, as a hard
 		// boundary, will not hand the client an external URL instead.
 		return c.respondImagePending(ctx, scientificName)
-	}
-
-	provider := birdImage.SourceProvider
-	if provider == "" {
-		provider = cache.GetProviderName()
 	}
 
 	// Try to serve from file cache
@@ -4212,7 +4270,7 @@ func (c *Handler) ServeSpeciesImageProxy(ctx echo.Context) error {
 // http.ServeContent handles Last-Modified, If-Modified-Since, and If-None-Match natively.
 func (c *Handler) serveImageFile(ctx echo.Context, filePath, contentType string) error {
 	return c.serveImageFileWithCacheControl(ctx, filePath, contentType,
-		fmt.Sprintf("public, max-age=%d", ImageCacheSeconds))
+		fmt.Sprintf("public, max-age=%d", ImageCacheSeconds), false)
 }
 
 // serveLocalImageFile serves a thumbnail straight from a local provider
@@ -4220,22 +4278,28 @@ func (c *Handler) serveImageFile(ctx echo.Context, filePath, contentType string)
 // the browser revalidates on every request instead of keeping the bytes for
 // ImageCacheSeconds.
 func (c *Handler) serveLocalImageFile(ctx echo.Context, filePath, contentType string) error {
-	return c.serveImageFileWithCacheControl(ctx, filePath, contentType, localImageCacheControl)
+	return c.serveImageFileWithCacheControl(ctx, filePath, contentType, localImageCacheControl, true)
 }
 
 // serveImageFileWithCacheControl serves an image file with the given
 // Cache-Control header. http.ServeContent handles Last-Modified,
 // If-Modified-Since, and If-None-Match natively.
-func (c *Handler) serveImageFileWithCacheControl(ctx echo.Context, filePath, contentType, cacheControl string) error {
+func (c *Handler) serveImageFileWithCacheControl(ctx echo.Context, filePath, contentType, cacheControl string, missingIsNotFound bool) error {
 	file, err := os.Open(filePath)
 	if err != nil {
-		return c.HandleError(ctx, err, "Failed to open cached image", http.StatusInternalServerError)
+		if missingIsNotFound && errors.Is(err, fs.ErrNotExist) {
+			return c.respondLocalImageNotFound(ctx)
+		}
+		return c.HandleError(ctx, err, "Failed to open image file", http.StatusInternalServerError)
 	}
 	defer func() { _ = file.Close() }()
 
 	info, err := file.Stat()
 	if err != nil {
-		return c.HandleError(ctx, err, "Failed to stat cached image", http.StatusInternalServerError)
+		if missingIsNotFound && errors.Is(err, fs.ErrNotExist) {
+			return c.respondLocalImageNotFound(ctx)
+		}
+		return c.HandleError(ctx, err, "Failed to stat image file", http.StatusInternalServerError)
 	}
 
 	if contentType != "" {

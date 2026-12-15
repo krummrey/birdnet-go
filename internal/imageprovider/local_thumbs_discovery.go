@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tphakala/birdnet-go/internal/conf"
 	"github.com/tphakala/birdnet-go/internal/datastore"
 	"github.com/tphakala/birdnet-go/internal/logger"
 	"github.com/tphakala/birdnet-go/internal/observability"
@@ -22,12 +21,6 @@ var reservedProviderNames = map[string]struct{}{
 	"auto":       {},
 	"wikimedia":  {},
 	"avicommons": {},
-}
-
-// LocalThumbsRoot returns the resolved root directory used for local thumbnail
-// provider discovery.
-func LocalThumbsRoot() string {
-	return conf.ResolveLocalThumbsDir(thumbnailSettings().LocalThumbsDir)
 }
 
 // NormalizeLocalProviderName turns a directory name into a provider ID.
@@ -85,8 +78,18 @@ func DiscoverLocalThumbsProviders(root string) map[string]string {
 		dir := filepath.Join(root, dirName)
 		indexPath := filepath.Join(dir, localThumbsIndexFile)
 		info, statErr := os.Stat(indexPath)
-		if statErr != nil || info.IsDir() {
-			log.Debug("Skipping local thumbnail directory without index.json",
+		if statErr != nil {
+			if os.IsNotExist(statErr) {
+				log.Debug("Skipping local thumbnail directory without index.json",
+					logger.String("directory", dir), logger.String("provider", id))
+			} else {
+				log.Warn("Failed to inspect local thumbnail index.json",
+					logger.String("directory", dir), logger.String("provider", id), logger.Error(statErr))
+			}
+			continue
+		}
+		if info.IsDir() {
+			log.Debug("Skipping local thumbnail directory with non-file index.json",
 				logger.String("directory", dir), logger.String("provider", id))
 			continue
 		}

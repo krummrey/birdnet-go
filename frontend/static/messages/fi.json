@@ -6315,6 +6315,7 @@
       "webserver": "Verkkopalvelimen / verkon asetukset",
       "database": "Tietokannan asetukset",
       "logging": "Lokin asetukset",
+      "localThumbnails": "Paikallisten lajikuvien asetukset",
       "tlsCertificate": "TLS-varmenne"
     }
   },

@@ -6315,6 +6315,7 @@
       "webserver": "Webserver- / Netzwerkeinstellungen",
       "database": "Datenbankeinstellungen",
       "logging": "Protokollierungseinstellungen",
+      "localThumbnails": "Lokale Thumbnail-Einstellungen",
       "tlsCertificate": "TLS-Zertifikat"
     }
   },

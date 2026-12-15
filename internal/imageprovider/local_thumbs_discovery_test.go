@@ -8,6 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tphakala/birdnet-go/internal/conf"
+	"github.com/tphakala/birdnet-go/internal/conf/conftest"
 )
 
 func TestNormalizeLocalProviderName(t *testing.T) {
@@ -117,4 +120,63 @@ func TestActiveProviderCacheHotSwitch(t *testing.T) {
 	assert.Same(t, localCache, defaultCache.activeProviderCache())
 	defaultCache.SetPreferredProvider("avicommons")
 	assert.Same(t, defaultCache, defaultCache.activeProviderCache())
+
+	// Auto resolves to the canonical default provider even when the hub cache
+	// was selected for another provider at startup.
+	localCache.SetPreferredProvider("auto")
+	assert.Same(t, defaultCache, localCache.activeProviderCache())
+	localCache.SetPreferredProvider("")
+	assert.Same(t, defaultCache, localCache.activeProviderCache())
+	localCache.SetPreferredProvider("janky")
+	assert.Same(t, localCache, localCache.activeProviderCache())
+
+	// Provider names are normalized like discovered folder names.
+	defaultCache.SetPreferredProvider("My Art")
+	assert.Equal(t, "my-art", defaultCache.preferredProviderName())
+}
+
+func TestGetFallbackCachedWithLocalActive(t *testing.T) {
+	previousSettings := conf.GetSettings()
+	t.Cleanup(func() { conftest.SetTestSettings(previousSettings) })
+	settings := conftest.GetTestSettings()
+	settings.Realtime.Dashboard.Thumbnails.FallbackPolicy = fallbackPolicyAll
+	conftest.SetTestSettings(settings)
+
+	localDir := writeLocalThumbsFixture(t, []localThumbsIndexEntry{{Filename: "turdus-merula.webp"}})
+	localProvider, err := NewLocalThumbsProvider("janky", localDir)
+	require.NoError(t, err)
+	localCache := InitCache("janky", localProvider, nil, nil)
+	fallbackCache := InitCache("avicommons", staticImageProvider{url: "file:///tmp/fallback.webp"}, nil, nil)
+	t.Cleanup(func() {
+		require.NoError(t, localCache.Close())
+		require.NoError(t, fallbackCache.Close())
+	})
+
+	registry := NewImageProviderRegistry()
+	require.NoError(t, registry.Register("janky", localCache))
+	require.NoError(t, registry.Register("avicommons", fallbackCache))
+	localCache.SetRegistry(registry)
+	fallbackCache.SetRegistry(registry)
+	localCache.SetPreferredProvider("janky")
+
+	require.True(t, localCache.FallbackEnabled())
+	_, found, exhausted := localCache.GetFallbackCached("Nonexistus fictus")
+	assert.False(t, found)
+	assert.False(t, exhausted)
+
+	_, err = fallbackCache.Get("Nonexistus fictus")
+	require.NoError(t, err)
+
+	img, found, exhausted := localCache.GetFallbackCached("Nonexistus fictus")
+	require.True(t, found)
+	assert.False(t, exhausted)
+	assert.Equal(t, "file:///tmp/fallback.webp", img.URL)
+
+	// The local provider still resolves its own file by name when a fallback
+	// chain lands on it while another provider is active.
+	_, path, found, local, err := localCache.GetLocalImageForProvider("janky", "Turdus merula")
+	require.NoError(t, err)
+	require.True(t, local)
+	require.True(t, found)
+	assert.Equal(t, filepath.Join(localDir, "turdus-merula.webp"), path)
 }

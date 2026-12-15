@@ -2824,7 +2824,15 @@
         },
         "local_thumbs_dir": {
           "type": "string",
-          "description": "LocalThumbsDir is the root directory scanned for local thumbnail\nproviders. Each immediate subdirectory that contains an index.json is\nregistered as a provider named after the folder. An empty value uses\nDefaultLocalThumbsDir."
+          "description": "LocalThumbsDir is the root directory scanned for local thumbnail\nproviders. Each immediate subdirectory that contains an index.json is\nregistered as a provider named after the folder. Relative paths resolve\nunder the data directory; an empty value uses DefaultLocalThumbsDir there."
+        },
+        "fugleramme_thumbs_dir": {
+          "type": "string",
+          "description": "FuglerammeThumbsDir is the legacy directory containing the Fugleramme\nthumbnails and their index.json. It is still registered as the\n\"fugleramme\" provider when the directory exists, but new installs should\nuse a fugleramme/ directory under local_thumbs_dir instead.\n\nDeprecated: use LocalThumbsDir."
+        },
+        "janky_thumbs_dir": {
+          "type": "string",
+          "description": "JankyThumbsDir is the legacy directory containing the Janky thumbnails\nand their index.json. It is still registered as the \"janky\" provider\nwhen the directory exists, but new installs should use a janky/\ndirectory under local_thumbs_dir instead.\n\nDeprecated: use LocalThumbsDir."
         }
       },
       "additionalProperties": false,

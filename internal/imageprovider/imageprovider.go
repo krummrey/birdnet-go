@@ -98,9 +98,10 @@ type ImageProvider interface {
 // from a directory on this machine. The image proxy serves those files directly
 // and never copies them into the image file cache.
 type LocalImageProvider interface {
-	// LocalImagePath returns the image, the file that holds it, and whether the
-	// provider directory has a thumbnail for the scientific name.
-	LocalImagePath(scientificName string) (BirdImage, string, bool)
+	// LocalImagePath returns the image, the file that holds it, whether the
+	// provider directory has a thumbnail for the scientific name, and any
+	// filesystem error other than a missing file.
+	LocalImagePath(scientificName string) (BirdImage, string, bool, error)
 }
 
 // ProviderStatusChecker defines an interface for checking if a provider should actively
@@ -340,7 +341,7 @@ func (c *BirdImageCache) GetProviderName() string {
 // string or "auto" means "use the default provider". The preference is applied
 // on the next lookup.
 func (c *BirdImageCache) SetPreferredProvider(name string) {
-	c.preferredProvider.Store(strings.ToLower(strings.TrimSpace(name)))
+	c.preferredProvider.Store(NormalizeLocalProviderName(name))
 }
 
 // preferredProviderName returns the configured provider preference.
@@ -354,11 +355,17 @@ func (c *BirdImageCache) preferredProviderName() string {
 // falls back to this cache when no matching provider is available.
 func (c *BirdImageCache) activeProviderCache() *BirdImageCache {
 	preferred := c.preferredProviderName()
-	if preferred == "" || preferred == "auto" || preferred == c.providerName {
+	registry := c.GetRegistry()
+	if preferred == "" || preferred == "auto" {
+		if c.providerName == defaultImageProviderName || registry == nil {
+			return c
+		}
+		if cache, ok := registry.GetCache(defaultImageProviderName); ok && cache != nil {
+			return cache
+		}
 		return c
 	}
-	registry := c.GetRegistry()
-	if registry == nil {
+	if preferred == c.providerName || registry == nil {
 		return c
 	}
 	if cache, ok := registry.GetCache(preferred); ok && cache != nil {
@@ -379,6 +386,42 @@ func (c *BirdImageCache) activeProviderCache() *BirdImageCache {
 	return c
 }
 
+// FallbackEnabled reports whether fallbackpolicy: all is configured, so
+// providers other than the active one may be consulted for a missing image.
+func (c *BirdImageCache) FallbackEnabled() bool {
+	return normalizedFallbackPolicy() == fallbackPolicyAll
+}
+
+// GetFallbackCached looks for a cached image among the registered providers
+// other than the active one. It only searches when fallbackpolicy is all.
+// exhausted is true only when no fallback has an image and all providers were
+// already tried for this species, so callers can answer a definitive 404
+// instead of keeping the client polling.
+func (c *BirdImageCache) GetFallbackCached(scientificName string) (img BirdImage, found, exhausted bool) {
+	if scientificName == "" || !c.FallbackEnabled() {
+		return BirdImage{}, false, false
+	}
+	active := c.activeProviderCache()
+	registry := c.GetRegistry()
+	if registry == nil {
+		return BirdImage{}, false, false
+	}
+	registry.RangeProviders(func(name string, other *BirdImageCache) bool {
+		if other == nil || name == active.providerName {
+			return true
+		}
+		if otherImg, otherFound, _ := other.getCachedLocal(scientificName); otherFound {
+			img, found = otherImg, true
+			return false
+		}
+		return true
+	})
+	if found {
+		return img, true, false
+	}
+	return BirdImage{}, false, active.isSpeciesExhausted(scientificName)
+}
+
 // GetLocalImage resolves a species against the active provider when it serves
 // thumbnails from a directory on this machine. The provider preference is
 // resolved on every call, so switching providers in settings takes effect
@@ -387,18 +430,46 @@ func (c *BirdImageCache) activeProviderCache() *BirdImageCache {
 // local reports whether the active provider is a local-directory provider;
 // found reports whether it holds a thumbnail for the species. The returned file
 // can be served directly without copying it into the image file cache.
-func (c *BirdImageCache) GetLocalImage(scientificName string) (image BirdImage, path string, found, local bool) {
-	active := c.activeProviderCache()
-	provider, err := active.getProvider()
+func (c *BirdImageCache) GetLocalImage(scientificName string) (image BirdImage, path string, found, local bool, err error) {
+	return c.localImageForCache(c.activeProviderCache(), scientificName)
+}
+
+// GetLocalImageForProvider resolves a species against a specific registered
+// provider when that provider serves thumbnails from a local directory. It is
+// used when a fallback chain lands on a local provider while another provider
+// is active.
+func (c *BirdImageCache) GetLocalImageForProvider(providerName, scientificName string) (image BirdImage, path string, found, local bool, err error) {
+	if providerName == "" {
+		return c.GetLocalImage(scientificName)
+	}
+	if registry := c.GetRegistry(); registry != nil {
+		if cache, ok := registry.GetCache(providerName); ok && cache != nil {
+			return c.localImageForCache(cache, scientificName)
+		}
+	}
+	if providerName == c.providerName {
+		return c.localImageForCache(c, scientificName)
+	}
+	return BirdImage{}, "", false, false, nil
+}
+
+func (c *BirdImageCache) localImageForCache(cache *BirdImageCache, scientificName string) (image BirdImage, path string, found, local bool, err error) {
+	if cache == nil {
+		return BirdImage{}, "", false, false, nil
+	}
+	provider, err := cache.getProvider()
 	if err != nil {
-		return BirdImage{}, "", false, false
+		return BirdImage{}, "", false, false, err
 	}
 	localProvider, ok := provider.(LocalImageProvider)
 	if !ok {
-		return BirdImage{}, "", false, false
+		return BirdImage{}, "", false, false, nil
 	}
-	image, path, found = localProvider.LocalImagePath(scientificName)
-	return image, path, found, true
+	image, path, found, err = localProvider.LocalImagePath(scientificName)
+	if err != nil {
+		return BirdImage{}, "", false, true, err
+	}
+	return image, path, found, true, nil
 }
 
 // proxyImagePathPrefix is the route prefix ProxyImageURL builds on.
@@ -475,6 +546,10 @@ const (
 // fallbackProviders defines the ordered list of providers to try when the primary provider fails.
 // The order matters: avicommons is tried first as it's faster (local data), then wikimedia (remote API).
 var fallbackProviders = []string{"avicommons", "wikimedia"}
+
+// defaultImageProviderName is the provider selected for the automatic/default
+// choice when it is available.
+const defaultImageProviderName = "avicommons"
 
 // isNonAvianClass returns true if scientificName is a sound-event class that will
 // never have images available from bird image providers, so its negative cache
@@ -1769,7 +1844,7 @@ func (c *BirdImageCache) PrefetchAsync(scientificName string) bool {
 	// Only now, past both early returns, is the logger worth building: it is captured
 	// by the goroutine below and used for the whole prefetch.
 	log := GetLogger().With(
-		logger.String("provider", c.providerName),
+		logger.String("provider", active.providerName),
 		logger.String("scientific_name", scientificName))
 
 	scheduled := active.tryGo(func() {
@@ -2109,11 +2184,14 @@ func (c *BirdImageCache) storeSuccessfulFetch(scientificName string, fetchedImag
 	c.dataMap.Store(scientificName, fetchedImage)
 	c.saveToDB(fetchedImage)
 
-	// Download image to disk cache
+	// Download image to disk cache. Local providers are served straight from
+	// their directory, so do not schedule a goroutine only to return immediately.
 	if c.fileCache != nil && fetchedImage.URL != "" && !fetchedImage.IsNegativeEntry() {
-		c.tryGo(func() {
-			c.downloadImageToFileCache(scientificName, fetchedImage)
-		})
+		if _, isLocal := localImagePath(fetchedImage.URL); !isLocal {
+			c.tryGo(func() {
+				c.downloadImageToFileCache(scientificName, fetchedImage)
+			})
+		}
 	}
 
 	if c.metrics != nil {

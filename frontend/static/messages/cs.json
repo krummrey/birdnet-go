@@ -6315,6 +6315,7 @@
       "webserver": "Webový server / sítě",
       "database": "Nastavení databáze",
       "logging": "Nastavení protokolování",
+      "localThumbnails": "Nastavení místních obrázků druhů",
       "tlsCertificate": "Certifikát TLS"
     }
   },

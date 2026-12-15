@@ -6315,6 +6315,7 @@
       "webserver": "Webbserver / nätverksinställningar",
       "database": "Databasinställningar",
       "logging": "Logginställningar",
+      "localThumbnails": "Inställningar för lokala artbilder",
       "tlsCertificate": "TLS-certifikat"
     }
   },

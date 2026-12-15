@@ -6315,6 +6315,7 @@
       "webserver": "Serveur Web / paramètres réseau",
       "database": "Paramètres de la base de données",
       "logging": "Paramètres de journalisation",
+      "localThumbnails": "Paramètres des images locales des espèces",
       "tlsCertificate": "Certificat TLS"
     }
   },

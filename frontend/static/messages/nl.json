@@ -6315,6 +6315,7 @@
       "webserver": "Webserver / netwerkinstellingen",
       "database": "Database-instellingen",
       "logging": "Logboek-instellingen",
+      "localThumbnails": "Instellingen voor lokale soortafbeeldingen",
       "tlsCertificate": "TLS-certificaat"
     }
   },

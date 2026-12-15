@@ -6315,6 +6315,7 @@
       "webserver": "Webserver / netværksindstillinger",
       "database": "Databaseindstillinger",
       "logging": "Logningsindstillinger",
+      "localThumbnails": "Indstillinger for lokale artsbilleder",
       "tlsCertificate": "TLS certifikat"
     }
   },

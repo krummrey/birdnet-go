@@ -22,6 +22,14 @@ const (
 	// localThumbsMaxIndexSize bounds index.json, which is user-editable and
 	// therefore untrusted, so a huge or corrupt file cannot exhaust memory.
 	localThumbsMaxIndexSize = 16 << 20
+
+	// legacyFuglerammeLicenseName and legacyFuglerammeLicenseURL are the
+	// artwork license the former dedicated Fugleramme provider reported for
+	// files without an index entry. Keep it as the fallback for a provider
+	// named "fugleramme" while existing directories still rely on it.
+	legacyFuglerammeProviderName = "fugleramme"
+	legacyFuglerammeLicenseName  = "CC BY-SA 4.0"
+	legacyFuglerammeLicenseURL   = "https://creativecommons.org/licenses/by-sa/4.0/"
 )
 
 // localThumbsIndexEntry mirrors one entry of the index.json written by the
@@ -42,6 +50,11 @@ type LocalThumbsProvider struct {
 	dir  string
 	// entries is keyed by lowercased filename.
 	entries map[string]localThumbsIndexEntry
+	// defaultLicenseName and defaultLicenseURL apply to files without an
+	// index entry or with an empty license field. Only legacy providers whose
+	// artwork has a shared license set them.
+	defaultLicenseName string
+	defaultLicenseURL  string
 }
 
 // NewLocalThumbsProvider loads index.json from dir and returns a provider named
@@ -51,6 +64,22 @@ type LocalThumbsProvider struct {
 // locally and optional, so a stock install that never ran a generator gets an
 // empty provider instead of a startup failure.
 func NewLocalThumbsProvider(name, dir string) (*LocalThumbsProvider, error) {
+	defaultLicenseName, defaultLicenseURL := legacyLocalProviderLicense(name)
+	return newLocalThumbsProvider(name, dir, defaultLicenseName, defaultLicenseURL)
+}
+
+// legacyLocalProviderLicense returns the shared artwork license for a legacy
+// provider name, or empty strings for a generic provider.
+func legacyLocalProviderLicense(name string) (licenseName, licenseURL string) {
+	if name == legacyFuglerammeProviderName {
+		return legacyFuglerammeLicenseName, legacyFuglerammeLicenseURL
+	}
+	return "", ""
+}
+
+// newLocalThumbsProvider is NewLocalThumbsProvider with an explicit fallback
+// license for files that have no license in index.json.
+func newLocalThumbsProvider(name, dir, defaultLicenseName, defaultLicenseURL string) (*LocalThumbsProvider, error) {
 	log := GetLogger().With(logger.String("provider", name))
 
 	absDir, err := filepath.Abs(dir)
@@ -75,9 +104,11 @@ func NewLocalThumbsProvider(name, dir string) (*LocalThumbsProvider, error) {
 		logger.String("directory", absDir),
 		logger.Int("index_entries", len(entries)))
 	return &LocalThumbsProvider{
-		name:    name,
-		dir:     absDir,
-		entries: entries,
+		name:               name,
+		dir:                absDir,
+		entries:            entries,
+		defaultLicenseName: defaultLicenseName,
+		defaultLicenseURL:  defaultLicenseURL,
 	}, nil
 }
 
@@ -204,9 +235,7 @@ func (p *LocalThumbsProvider) Fetch(scientificName string) (BirdImage, error) {
 		logger.String("scientific_name", scientificName))
 	log.Debug("Fetching image from local thumbnails")
 
-	// A renamed species may only have artwork under its configured synonym, as
-	// in the other providers, so try that name before reporting a miss.
-	img, found, err := p.lookupWithSynonyms(scientificName)
+	img, _, found, err := p.lookupWithSynonyms(scientificName)
 	if err != nil {
 		return BirdImage{}, err
 	}
@@ -221,7 +250,7 @@ func (p *LocalThumbsProvider) Fetch(scientificName string) (BirdImage, error) {
 // lookupWithSynonyms resolves a scientific name against the local index, trying
 // the configured taxonomy synonym when the artwork is stored under a renamed
 // species.
-func (p *LocalThumbsProvider) lookupWithSynonyms(scientificName string) (BirdImage, bool, error) {
+func (p *LocalThumbsProvider) lookupWithSynonyms(scientificName string) (img BirdImage, path string, found bool, err error) {
 	// A renamed species may only have artwork under its configured synonym, as
 	// in the other providers, so try that name before reporting a miss.
 	names := []string{scientificName}
@@ -231,95 +260,95 @@ func (p *LocalThumbsProvider) lookupWithSynonyms(scientificName string) (BirdIma
 	}
 
 	for _, name := range names {
-		img, found, err := p.lookup(name)
-		if err != nil {
-			return BirdImage{}, false, err
+		candidate, candidatePath, candidateFound, lookupErr := p.lookup(name)
+		if lookupErr != nil {
+			return BirdImage{}, "", false, lookupErr
 		}
-		if !found {
+		if !candidateFound {
 			continue
 		}
 		// Keep the caller's name: the synonym is only a lookup fallback.
-		img.ScientificName = scientificName
-		return img, true, nil
+		candidate.ScientificName = scientificName
+		return candidate, candidatePath, true, nil
 	}
-	return BirdImage{}, false, nil
+	return BirdImage{}, "", false, nil
 }
 
 // LocalImagePath returns the thumbnail file for a scientific name together with
 // its attribution. The image proxy serves local thumbnails straight from the
 // provider directory through this method, so they are not copied into the image
-// file cache.
-func (p *LocalThumbsProvider) LocalImagePath(scientificName string) (BirdImage, string, bool) {
-	img, found, err := p.lookupWithSynonyms(scientificName)
-	if err != nil {
-		GetLogger().With(logger.String("provider", p.name)).
-			Warn("Failed to resolve local thumbnail", logger.Error(err))
-		return BirdImage{}, "", false
+// file cache. A filesystem error other than a missing file is returned so the
+// caller can distinguish it from a plain miss.
+func (p *LocalThumbsProvider) LocalImagePath(scientificName string) (img BirdImage, path string, found bool, err error) {
+	foundImg, foundPath, ok, lookupErr := p.lookupWithSynonyms(scientificName)
+	if lookupErr != nil || !ok {
+		return BirdImage{}, "", false, lookupErr
 	}
-	if !found {
-		return BirdImage{}, "", false
-	}
-	path, ok := localImagePath(img.URL)
-	if !ok {
-		return BirdImage{}, "", false
-	}
-	return img, path, true
+	return foundImg, foundPath, true, nil
 }
 
 // lookup returns the image for one scientific name and whether the thumbnail
 // exists. A genuine filesystem failure is returned as an error so it is not
 // cached as a negative result.
-func (p *LocalThumbsProvider) lookup(scientificName string) (BirdImage, bool, error) {
+func (p *LocalThumbsProvider) lookup(scientificName string) (img BirdImage, path string, found bool, err error) {
 	normalized := normalizeLocalThumbsName(scientificName)
 	if normalized == "" {
-		return BirdImage{}, false, nil
+		return BirdImage{}, "", false, nil
 	}
 	// Scientific names come from detection data, so reject anything that could
 	// escape the configured directory instead of trusting the normalized string.
 	if err := validatePathComponent(normalized); err != nil {
 		GetLogger().With(logger.String("provider", p.name)).
 			Debug("Rejecting invalid local thumbnail species name", logger.Error(err))
-		return BirdImage{}, false, nil
+		return BirdImage{}, "", false, nil
 	}
 
 	filename := normalized + webpExtension
-	path := filepath.Join(p.dir, filename)
-	info, err := os.Stat(path)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return BirdImage{}, false, nil
+	thumbnailPath := filepath.Join(p.dir, filename)
+	info, statErr := os.Stat(thumbnailPath)
+	if statErr != nil {
+		if errors.Is(statErr, fs.ErrNotExist) {
+			return BirdImage{}, "", false, nil
 		}
-		enhancedErr := errors.Newf("failed to stat local thumbnail: %v", err).
+		enhancedErr := errors.Newf("failed to stat local thumbnail: %v", statErr).
 			Component("imageprovider").
 			Category(errors.CategoryFileIO).
 			Context("provider", p.name).
-			Context("path", path).
+			Context("path", thumbnailPath).
 			Context("operation", localThumbsLookupOperation).
 			Build()
 		GetLogger().With(logger.String("provider", p.name)).
 			Warn("Failed to stat local thumbnail",
-				logger.String("path", path),
+				logger.String("path", thumbnailPath),
 				logger.Error(enhancedErr))
-		return BirdImage{}, false, enhancedErr
+		return BirdImage{}, "", false, enhancedErr
 	}
 	if !info.Mode().IsRegular() {
-		return BirdImage{}, false, nil
+		return BirdImage{}, "", false, nil
 	}
 
-	// Attribution comes from the index; a file copied in by hand has none.
+	// Attribution comes from the index; a file copied in by hand has none, so
+	// fall back to the provider's shared license when it has one.
 	entry := p.entries[filename]
+	licenseName := entry.License
 	licenseURL := entry.LicenseURL
+	if licenseName == "" {
+		licenseName = p.defaultLicenseName
+		if licenseURL == "" {
+			licenseURL = p.defaultLicenseURL
+		}
+	}
 	if licenseURL == "" {
-		licenseURL = knownLicenseURL(entry.License)
+		licenseURL = knownLicenseURL(licenseName)
 	}
 
 	return BirdImage{
-		URL:            localThumbsFileURL(path),
+		URL:            localThumbsFileURL(thumbnailPath),
 		ScientificName: scientificName,
-		LicenseName:    entry.License,
+		LicenseName:    licenseName,
 		LicenseURL:     licenseURL,
 		AuthorName:     entry.Source,
 		AuthorURL:      entry.URL,
 		SourceProvider: p.name,
-	}, true, nil
+	}, thumbnailPath, true, nil
 }

@@ -115,7 +115,8 @@ func TestLocalThumbsProviderLocalImagePath(t *testing.T) {
 	provider, err := NewLocalThumbsProvider("janky", dir)
 	require.NoError(t, err)
 
-	img, path, ok := provider.LocalImagePath("Turdus merula")
+	img, path, ok, err := provider.LocalImagePath("Turdus merula")
+	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, filepath.Join(dir, "turdus-merula.webp"), path)
 	assert.Equal(t, "Turdus merula", img.ScientificName)
@@ -123,12 +124,41 @@ func TestLocalThumbsProviderLocalImagePath(t *testing.T) {
 	assert.Equal(t, "Janky", img.AuthorName)
 	assert.Equal(t, "https://example.com/janky/turdus-merula", img.AuthorURL)
 	assert.Equal(t, "CC BY 4.0", img.LicenseName)
+	assert.Equal(t, "https://creativecommons.org/licenses/by/4.0/", img.LicenseURL)
 
-	_, _, ok = provider.LocalImagePath("Nonexistus fictus")
+	_, _, ok, err = provider.LocalImagePath("Nonexistus fictus")
+	require.NoError(t, err)
 	assert.False(t, ok, "a species without a file must report a miss")
 
-	_, _, ok = provider.LocalImagePath("../secret")
+	_, _, ok, err = provider.LocalImagePath("../secret")
+	require.NoError(t, err)
 	assert.False(t, ok, "an escaping name must not resolve")
+}
+
+// TestLocalThumbsProviderLegacyLicenseFallback pins that a provider named
+// fugleramme keeps the shared artwork license for files without an index entry.
+func TestLocalThumbsProviderLegacyLicenseFallback(t *testing.T) {
+	t.Parallel()
+
+	dir := writeLocalThumbsFixture(t, nil)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "turdus-merula.webp"), webpBytes, 0o600))
+	provider, err := NewLocalThumbsProvider("fugleramme", dir)
+	require.NoError(t, err)
+
+	img, path, ok, err := provider.LocalImagePath("Turdus merula")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, filepath.Join(dir, "turdus-merula.webp"), path)
+	assert.Equal(t, "CC BY-SA 4.0", img.LicenseName)
+	assert.Equal(t, "https://creativecommons.org/licenses/by-sa/4.0/", img.LicenseURL)
+
+	generic, err := NewLocalThumbsProvider("janky", dir)
+	require.NoError(t, err)
+	img, _, ok, err = generic.LocalImagePath("Turdus merula")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Empty(t, img.LicenseName)
+	assert.Empty(t, img.LicenseURL)
 }
 
 // TestBirdImageCacheLocalProvider pins that a local provider is recognised and
@@ -143,7 +173,8 @@ func TestBirdImageCacheLocalProvider(t *testing.T) {
 	cache := &BirdImageCache{providerName: "janky"}
 	cache.SetImageProvider(provider)
 
-	img, path, found, local := cache.GetLocalImage("Turdus merula")
+	img, path, found, local, err := cache.GetLocalImage("Turdus merula")
+	require.NoError(t, err)
 	require.True(t, local)
 	require.True(t, found)
 	assert.Equal(t, filepath.Join(dir, "turdus-merula.webp"), path)
@@ -156,7 +187,8 @@ func TestBirdImageCacheNonLocalProvider(t *testing.T) {
 	cache := &BirdImageCache{providerName: wikiProviderName}
 	cache.SetImageProvider(stubRemoteProvider{})
 
-	_, _, _, local := cache.GetLocalImage("Turdus merula")
+	_, _, _, local, err := cache.GetLocalImage("Turdus merula")
+	require.NoError(t, err)
 	assert.False(t, local)
 }
 
